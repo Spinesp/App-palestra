@@ -4,7 +4,7 @@
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '1.7.1';
+  const VERSION = '1.7.2';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -68,21 +68,9 @@
   const gymOf = s => (s && s.gym) || S.gyms[0].id;
   const curGymId = () => { const a = activeSession(); return a ? gymOf(a) : (S.gymCur || S.gyms[0].id); };
   const curGym = () => gymById(curGymId());
-  const kindOf = ex => (S.meta[ex] && S.meta[ex].kind) || 'free';
-  const gymScoped = ex => kindOf(ex) === 'machine';
-  // in quali palestre questo esercizio è già stato fatto
-  function gymsDone(ex) {
-    const out = new Set();
-    for (const s of doneSessions()) { const d = dayOf(s.week, s.day); if (!d) continue;
-      for (const [k, e] of Object.entries(s.entries || {})) { const sl = d.slots[k];
-        if (sl && (e.sub || sl.ex) === ex && (e.sets || []).some(x => x.done)) out.add(gymOf(s)); } }
-    return out;
-  }
-  // prima volta in questa palestra per un esercizio già fatto altrove, e non si sa se è macchina o peso libero
-  function needsKind(ex) {
-    if (S.meta[ex] && S.meta[ex].kind) return false;
-    const g = gymsDone(ex); return g.size > 0 && !g.has(curGymId());
-  }
+  // 1.7.2 (scelta di Andreas): in ogni palestra si riparte da zero per tutti gli esercizi, anche i pesi
+  // liberi (profili di resistenza diversi); dall'altra palestra viene solo il peso di partenza suggerito
+  const gymScoped = () => true;
   function addLadder(ex, w) {
     const m = meta(ex); const g = curGymId();
     if (gymScoped(ex) && g !== S.gyms[0].id) { m.ladderG = m.ladderG || {}; m.ladderG[g] = [...new Set([...(m.ladderG[g] || []), w])]; }
@@ -272,6 +260,10 @@
         for (const x of en.sets || []) if (x.done && x.w != null) set.add(x.w);
       }
     }
+    // palestra nuova senza pesi ancora visti: come riferimento i pesi usati nelle altre palestre
+    if (!set.size && !first) { (m.ladder || []).forEach(w => set.add(w)); Object.values(m.ladderG || {}).forEach(l => l.forEach(w => set.add(w)));
+      for (const s of S.sessions) { const day = dayOf(s.week, s.day); if (!day) continue;
+        for (const [si, en] of Object.entries(s.entries)) { const slot = day.slots[+si]; if (slot && (en.sub || slot.ex) === ex) for (const x of en.sets || []) if (x.done && x.w != null) set.add(x.w); } } }
     return [...set].sort((a, b) => a - b);
   }
   function stepOf(lad) {
@@ -360,7 +352,6 @@
   const START_CUT = 0.10;
   function fromOtherGym(slot, i, sub) {
     const ex = sub || slot.ex;
-    if (!gymScoped(ex)) return null;
     const list = perfs(keyOf(slot, sub), true);
     const lastP = list[list.length - 1]; if (!lastP) return null;
     const last = lastP.sets[i] || lastP.sets[lastP.sets.length - 1];
@@ -1027,7 +1018,7 @@
     const tab = S.ui.progTab || 'pano';
     let h = `<div class="page"><h1 class="cond page-title">Progressi</h1>
       <div role="tablist" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button role="tab" aria-selected="${tab === 'pano'}" data-act="progtab" data-v="pano">Panoramica</button><button role="tab" aria-selected="${tab === 'ex'}" data-act="progtab" data-v="ex">Esercizi</button></div>`;
-    if (S.gyms.length > 1 && Object.values(S.meta).some(m => m.kind === 'machine')) h += `<div class="xs sub" style="margin:10px 4px 0">📍 Macchine: dati della ${esc(curGym().name)}. Manubri, bilanciere e corpo libero: tutte le palestre.</div>`;
+    if (S.gyms.length > 1) h += `<div class="xs sub" style="margin:10px 4px 0">📍 Record e confronti della ${esc(curGym().name)}: in ogni palestra si riparte da zero.</div>`;
     h += tab === 'ex' ? renderEsercizi() : renderPanoramica();
     return h + '</div>';
   }
@@ -1188,7 +1179,7 @@
     const lastSet = lastP ? (lastP.sets[curI] || lastP.sets[lastP.sets.length - 1]) : null;
     const best = bestOf(list);
     // macchina mai fatta qui: come riferimento l'ultima volta nell'altra palestra
-    const oth = !lastP && gymScoped(ex) ? perfs(key, true).slice(-1)[0] : null;
+    const oth = !lastP ? perfs(key, true).slice(-1)[0] : null;
     const othSet = oth ? (oth.sets[curI] || oth.sets[oth.sets.length - 1]) : null;
     h += `<div class="refs"><div class="ref"><span class="xs sub" style="font-weight:600">${othSet ? 'ULTIMA · ' + esc(gymById(gymOf(oth.s)).name.toUpperCase()) : 'ULTIMA' + (lastP ? ' · S' + lastP.s.week : '')}</span><span class="num"${othSet ? ' style="opacity:.6"' : ''}>${lastSet ? wtx(ex, lastSet.w) + ' × ' + lastSet.r : othSet ? wtx(ex, othSet.w) + ' × ' + othSet.r : '–'}</span></div>
       <div class="ref"><span class="xs" style="color:var(--gold);font-weight:600">RECORD</span><span class="num">${best ? wtx(ex, best.w) + ' × ' + best.r : '–'}</span></div></div>`;
@@ -1210,7 +1201,7 @@
         h += `<button class="setrow done" data-act="reopen" data-v="${i}"><span class="lbl">Serie ${i + 1}</span><span class="num">${wtx(ex, x.w)} × ${x.r}${x.rir != null ? ' · RIR ' + x.rir : ''}</span>${isRec ? '<span class="pill" style="background:var(--gold);color:var(--bg);padding:2px 8px">REC</span>' : ''}${ICON.check}</button>`;
         if (x.askNext) h += `<div class="nextask"><span>Prossima volta, serie ${i + 1}:</span><div class="row" style="gap:8px"><button class="${x.next !== 'back' ? 'on' : ''}" data-act="nextpick" data-i="${i}" data-v="keep">Tieni ${fmt(x.w)} kg</button><button class="${x.next === 'back' ? 'on' : ''}" data-act="nextpick" data-i="${i}" data-v="back">Torna a ${fmt(x.prevW)} kg</button></div></div>`;
       } else if (i === nowIdx) {
-        h += (i === 0 && needsKind(ex)) ? renderKindCard(ex) : renderSetCard(s, si, slot, en, i, ex);
+        h += renderSetCard(s, si, slot, en, i, ex);
       } else {
         const g = suggest(slot, i, en.sub);
         h += `<div class="setrow todo"><span class="lbl">Serie ${i + 1}</span><span class="num">${wtx(ex, x.w)} × ${x.r ?? '–'}${g.rir != null ? ' · RIR ' + g.rir : ''}</span></div>`;
@@ -1271,21 +1262,6 @@
   }
   function shortName(n) {
     return n.replace(/^Machine |^Chest-Supported |^Single-Arm |^Single-Leg |^Close-Grip |^Incline |^Standing |^Seated /, '').replace(/ \(.*\)/, '');
-  }
-  // prima volta in una palestra nuova: macchina (pesi diversi qui) o peso libero (stessi kg ovunque)?
-  function renderKindCard(ex) {
-    const gs = [...gymsDone(ex)].map(id => gymById(id).name).join(' e ');
-    return `<div class="setcard"><div style="font-weight:700">Prima volta alla ${esc(curGym().name)}</div>
-      <div class="why" style="margin-top:2px">Finora l'hai fatto alla ${esc(gs)}. È una macchina (qui i pesi sono diversi) o un peso libero (stessi kg ovunque)? Te lo chiedo solo questa volta.</div>
-      <div class="choice kind"><button data-act="kind" data-v="machine"><span class="k">MACCHINA</span><span class="num">Pesi diversi qui</span><span class="xs">ti suggerisco da dove partire</span></button>
-        <button data-act="kind" data-v="free"><span class="k">PESO LIBERO</span><span class="num">Stessi kg</span><span class="xs">manubri, bilanciere, corpo libero</span></button></div></div>`;
-  }
-  // imposta macchina / peso libero e ricalcola gli esercizi uguali di oggi non ancora iniziati
-  function setKind(ex, kind) {
-    meta(ex).kind = kind;
-    const s = activeSession(); if (!s) return;
-    const d = dayOf(s.week, s.day);
-    for (const [k, e] of Object.entries(s.entries)) { const sl = d.slots[k]; if (sl && (e.sub || sl.ex) === ex && !e.sets.some(x => x.done)) { fillSets(s, +k, e); e.tech = null; } }
   }
   function renderSetCard(s, si, slot, en, i, ex) {
     const x = en.sets[i];
@@ -1359,6 +1335,8 @@
     const slot = day.slots[si];
     const en = s.entries[si];
     const prev = bestOf(perfs(keyOf(slot, en.sub)));
+    // prima volta in questa palestra: niente "record" (non si confronta con l'altra palestra)
+    if (!prev && perfs(keyOf(slot, en.sub), true).length) { en.recordNew = null; return; }
     const mine = en.sets.filter(x => x.done && x.r != null);
     let top = null;
     const ex = en.sub || slot.ex;
@@ -1387,7 +1365,7 @@
       if (en.recordNew) { records++; recs.push({ ex: exName(ex), txt: en.recordNew.txt, w: en.recordNew.w, r: en.recordNew.r, delta: recordDelta(ex, prevBest, en.recordNew) }); }
     }
     const vol = sessionVolume(s);
-    const prevSame = doneSessions().filter(x => x !== s && dayOf(x.week, x.day).name === day.name).slice(-1)[0];
+    const prevSame = doneSessions().filter(x => x !== s && gymOf(x) === gymOf(s) && dayOf(x.week, x.day).name === day.name).slice(-1)[0];
     s.status = 'done'; s.endedAt = Date.now(); s.rest = null; s.records = records; s.order = ++S.orderSeq;
     const vc = prevSame ? volumeCompare(s, prevSame) : null;
     summary = { day: day.name, color: day.color, week: s.week, min: Math.round((s.endedAt - s.startedAt) / 60000), dur: clockTxt(s.endedAt - s.startedAt), sets, records, recs, vol, vc, improved, compared };
@@ -1491,7 +1469,6 @@
       case 'dayinfo': dayInfo(+el.dataset.w, +el.dataset.d); break;
       case 'gympick': gymSheet(''); break;
       case 'editgym': gymSheet('edit'); break;
-      case 'kind': { const en = ensureEntry(s, s.cur); const ex = en.sub || dayOf(s.week, s.day).slots[s.cur].ex; setKind(ex, v); save(); render(); toast(v === 'machine' ? 'Macchina: pesi separati per palestra' : 'Peso libero: stessi kg ovunque'); break; }
       case 'exstat': exStat(v); break;
       case 'setting': S.settings[v] = v === 'vibe' ? S.settings.vibe === false : !S.settings[v]; save(); render(); if (v === 'sound' && S.settings.sound) { unlockAudio(); setTimeout(() => play('warn'), 150); } break;
       case 'testalert': unlockAudio(); setTimeout(alertEnd, 200); break;
@@ -1682,7 +1659,6 @@
       <button class="opt" data-act="mynote2">Modifica la tua nota fissa</button>
       <button class="opt" data-act="uni">${m.unilateral ? '✓ ' : ''}Separa lato sinistro e destro</button>
       <button class="opt" data-act="assist">${isAssisted(ex) ? '✓ ' : ''}I kg sono assistenza della macchina</button>
-      <button class="opt" data-act="kindtoggle"><div><div style="font-weight:600">${gymScoped(ex) ? 'Macchina: pesi diversi in ogni palestra' : 'Peso libero: stessi kg in ogni palestra'}</div><div class="xs sub">Tocca per cambiare in ${gymScoped(ex) ? 'peso libero' : 'macchina'}</div></div></button>
       <button class="opt" data-act="equip">Attrezzo e disegno dischi:${m.equip ? EQUIP[m.equip.type] + (m.equip.type === 'bar' ? ' ' + fmt(m.equip.bar) + ' kg' : '') : 'non impostato'}</button>
       <button class="opt" data-act="histsheet">Lo storico finora era con un'altra variante…</button>
       <button class="opt" data-act="tolast">Fallo per ultimo (macchina occupata)</button>
@@ -1779,7 +1755,6 @@
       case 'rename': { askInput('Nuovo nome per ' + ex, exName(ex)).then(n => { if (n == null) return; meta(ex).alias = n.trim() || null; save(); render(); }); return true; }
       case 'mynote2': closeSheet(); noteSheet('my'); return true;
       case 'uni': { const m = meta(ex); m.unilateral = !m.unilateral; closeSheet(); save(); render(); return true; }
-      case 'kindtoggle': { const k = gymScoped(ex) ? 'free' : 'machine'; setKind(ex, k); closeSheet(); save(); render(); toast(k === 'machine' ? 'Macchina: storico e pesi separati per palestra' : 'Peso libero: stesso storico in tutte le palestre'); return true; }
       case 'gymset': {
         const id = el.dataset.v;
         if (el.dataset.t === 'edit') { if (draft) draft.gym = id; closeSheet(); render(); return true; }
@@ -1862,6 +1837,15 @@
     }
     S.fix168 = true; save();
     if (fixed) setTimeout(() => toast('Pesi del Cheat Curl riportati a com\'erano prima'), 600);
+  }
+  // 1.7.2: con il nuovo modo (si riparte da zero in ogni palestra) ricalcola le serie da fare dell'allenamento in corso
+  if (S && !S.fix172) {
+    const a = activeSession();
+    if (a) { const d = dayOf(a.week, a.day);
+      for (const [k, e] of Object.entries(a.entries)) { const sl = d.slots[k]; if (!sl) continue;
+        if (!e.sets.some(x => x.done)) { fillSets(a, +k, e); e.tech = null; }
+        else e.sets.forEach((x, i) => { if (!x.done) { const g = suggestToday(sl, i, e); x.w = g.w; x.r = g.r; } }); } }
+    S.fix172 = true; save();
   }
   render();
   if (S && activeSession() && activeSession().rest) ensureTick();
