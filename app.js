@@ -4,18 +4,25 @@
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '1.7.0';
+  const VERSION = '1.7.1';
 
   // ---------- stato ----------
+  const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
   let S = load();
   bindData();
   function bindData() { ensureGyms(S); P = S ? S.program : null; CAT = S ? S.catalog : null; }
   // palestre (1.7): lo storico fatto finora è della Green Theory; Andreas da dicembre 2026 va alla Quality
   function ensureGyms(st) {
+    // 1.7.1: la Quality era stata creata con i dischi della Green Theory; se non sono stati cambiati, metti quelli veri
+    if (st && st.gyms && !st.fix171) {
+      const q = st.gyms.find(g => g.id === 'g2'), gt = st.gyms.find(g => g.id === 'g1');
+      if (q && gt && JSON.stringify(q.plates) === JSON.stringify(gt.plates)) q.plates = [...QUALITY_PLATES];
+      st.fix171 = true;
+    }
     if (!st || st.gyms) return;
     const pl = (st.settings && st.settings.plates) || [15, 5, 2.5];
-    st.gyms = [{ id: 'g1', name: 'Green Theory', plates: [...pl] }, { id: 'g2', name: 'Quality', plates: [...pl] }];
-    st.gymCur = 'g2';
+    st.gyms = [{ id: 'g1', name: 'Green Theory', plates: [...pl] }, { id: 'g2', name: 'Quality', plates: [...QUALITY_PLATES] }];
+    st.gymCur = 'g2'; st.fix171 = true;
     for (const s of st.sessions || []) if (s.status === 'active' && !s.gym) s.gym = 'g2';
   }
   function freshState(seed) {
