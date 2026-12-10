@@ -1,10 +1,10 @@
-/* App Palestra – versione 1 (modulo Palestra) */
+/* App Palestra – moduli Palestra e Corsa (dalla 2.2) */
 (function () {
   'use strict';
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '2.1.0';
+  const VERSION = '2.2.0';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -13,7 +13,7 @@
   const DAYNAME = { upper: '#4F7CAC', lower: '#5E9C76', push: '#C4683A', pull: '#8A5A9E', arms: '#C99A2E' };
   let S = load();
   bindData();
-  function bindData() { ensureGyms(S); dayColors(S); P = S ? S.program : null; CAT = S ? S.catalog : null; }
+  function bindData() { ensureGyms(S); dayColors(S); ensureRun(S); P = S ? S.program : null; CAT = S ? S.catalog : null; }
   function dayColors(st) {
     if (!st || !st.program) return;
     for (const wk of st.program.weeks || []) for (const d of wk.days || []) {
@@ -851,6 +851,7 @@
     keepAwake(false);
     if (view === 'summary' && summary) { app.innerHTML = renderSummary(); requestAnimationFrame(animateSummary); return; }
     if (view === 'edit' && draft) { app.innerHTML = renderEdit(); return; }
+    if (view === 'run' && rd) { app.innerHTML = renderRunForm(); return; }
     view = 'tabs';
     const tab = S.ui.tab;
     const body = tab === 'oggi' ? renderOggi() : tab === 'programmi' ? renderProgrammi() : tab === 'progressi' ? renderProgressi() : renderImpostazioni();
@@ -934,9 +935,7 @@
     h += `<div class="section"><div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="label">Settimana ${wk} · palestra ${st.done}/${st.total}</span><span class="xs sub">${st.sets} serie · <span style="color:var(--gold)">${st.records} record</span></span></div>
       <div class="weekstrip">${P.weeks[wk - 1].days.map((d, di) => d.rest ? '' : (() => { const done = !!sessionFor(wk, di); const now = target && target.w === wk && di === tday;
         return `<div class="${done ? 'done' : now ? 'now' : 'todo'}"><span class="bar" style="${done || now ? 'background:' + d.color : ''}"></span><span class="nm">${done ? '✓ ' : ''}${esc(d.name)}</span></div>`; })()).join('')}</div></div></div>`;
-    h += `<div class="section">`;
-    h += `<div class="state todo" style="margin-top:10px;min-height:56px"><span class="dot" style="background:var(--cyan)"></span><span class="grow"><b style="color:#fff">Corsa</b><br><span class="xs">Arriva nella prossima versione dell'app</span></span></div>`;
-    h += `</div>`;
+    h += `<div class="section"><span class="label">Corsa</span>${renderRunCard()}</div>`;
     const nDone = doneSessions().filter(s => s.src !== 'excel').length;
     const days = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 86400000) : null;
     if (nDone && (days == null || days >= 7)) {
@@ -959,12 +958,256 @@
     return Math.round(sec / 60 / 5) * 5;
   }
 
+  // ---------- CORSA (2.2) ----------
+  // Programma 8 settimane (foglio di Andreas): [ripetizioni, minuti di corsa, minuti di camminata]; 5 sedute a settimana.
+  const RUN_PLAN = [
+    [3, 1, 1], [4, 1, 1], [5, 1, 1], [6, 1, 1], [7, 1, 1],
+    [8, 1, 1], [9, 1, 1], [10, 1, 1], [11, 1, 1], [12, 1, 1],
+    [13, 1, 1], [14, 1, 1], [15, 1, 1], [3, 2, 1], [4, 2, 1],
+    [5, 2, 1], [6, 2, 1], [7, 2, 1], [8, 2, 1], [9, 2, 1],
+    [10, 2, 1], [3, 3, 1], [4, 3, 1], [5, 3, 1], [6, 3, 1],
+    [7, 3, 1], [8, 3, 1], [2, 4, 1], [3, 4, 1], [4, 4, 1],
+    [5, 4, 1], [6, 4, 1], [1, 9, 1], [2, 9, 1], [3, 9, 1],
+    [1, 14, 1], [2, 14, 1], [1, 20, 0], [1, 25, 0], [1, 30, 0],
+  ].map(([reps, run, walk], k) => ({ id: (Math.floor(k / 5) + 1) + '.' + (k % 5 + 1), w: Math.floor(k / 5) + 1, n: k % 5 + 1, idx: k + 1, reps, run, walk }));
+  const RUN_COL = '#2E7F8C', RUN_TINT = '#8CC3CB', RUN_DEEP = '#22646E';
+  const ANKLE = { ok: ['Ok', '#3FA66A', 0], fa: ['Fastidio', '#D9A520', 1], do: ['Dolore', '#D2553F', 2] };
+  const RUN_START = 30, RUN_STEP = 5, RUN_EVERY = 3;   // D30: dopo le 8 settimane 30' continui, +5' dopo 3 uscite completate
+  function ensureRun(st) { if (st && !st.run) st.run = { log: [] }; }
+  const ymd = d => { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const dOf = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (s, n) => { const d = dOf(s); d.setDate(d.getDate() + n); return ymd(d); };
+  const dayTxt = s => { const d = dOf(s); return d.toLocaleDateString('it-IT', { weekday: 'short' }).replace('.', '') + ' ' + d.getDate() + '/' + (d.getMonth() + 1); };
+  const planById = id => RUN_PLAN.find(p => p.id === id);
+  const runLog = () => [...S.run.log].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0));
+  const planDone = id => S.run.log.some(e => e.sess === id && e.status === 'done');
+  const schemaTxt = p => p.walk ? `${p.reps} × (${p.run}' + ${p.walk}')` : `${p.run}' continui`;
+  const bigTxt = p => p.walk ? `${p.reps} × ${p.run}'` : `${p.run}'`;
+  const paceTxt = (sec, km) => { if (!(sec > 0 && km > 0)) return '–'; const t = Math.round(sec / km); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  const kmTxt = km => km > 0 ? (Math.round(km * 100) / 100).toFixed(2).replace('.', ',') : '–';
+  // stato del percorso: seduta del programma, poi minuti continui (+5' ogni 3 uscite completate)
+  function runState() {
+    const next = RUN_PLAN.find(p => !planDone(p.id));
+    const log = runLog();
+    const contDone = log.filter(e => e.cont && e.status === 'done');
+    let target = RUN_START, count = 0;
+    for (const e of contDone) { if ((e.cont || 0) >= target) { count++; if (count >= RUN_EVERY) { target += RUN_STEP; count = 0; } } }
+    const longDone = log.filter(e => e.status === 'done' && (e.cont || (planById(e.sess) && !planById(e.sess).walk)));
+    const r5 = longDone.find(e => (e.dist || 0) >= 5), r10 = longDone.find(e => (e.dist || 0) >= 10);
+    const phase = next ? 'plan' : !r5 ? '5k' : !r10 ? '10k' : 'ritmo';
+    const lastTry = next ? log.filter(e => e.sess === next.id).slice(-1)[0] : log.filter(e => e.cont).slice(-1)[0];
+    const retry = lastTry && lastTry.status === 'stopped' ? lastTry : null;
+    return { next, target, count, phase, r5, r10, retry, nDone: RUN_PLAN.filter(p => planDone(p.id)).length };
+  }
+  function nextRunItem(st) {
+    st = st || runState();
+    if (st.next) return { sess: st.next.id, p: st.next };
+    return { cont: st.target, p: { reps: 1, run: st.target, walk: 0 } };
+  }
+  // consigli per oggi: caviglia (D30), 3° giorno di fila e giorno dopo le gambe (D9). Solo consigli: non bloccano niente.
+  function runAdvice() {
+    const out = []; const today = ymd(); const log = runLog();
+    if (log.some(e => e.date === today)) return out;
+    const lastA = [...log].reverse().find(e => e.ankleEnd || e.ankleMorning);
+    if (lastA) {
+      const worst = [lastA.ankleEnd, lastA.ankleMorning].filter(Boolean).sort((a, b) => ANKLE[b][2] - ANKLE[a][2])[0];
+      const from = addDays(lastA.date, 1 + ANKLE[worst][2]);
+      if (worst !== 'ok' && today < from) out.push({ c: ANKLE[worst][1], t: `Caviglia: ${worst === 'fa' ? 'fastidio' : 'dolore'} dopo la corsa di ${dayTxt(lastA.date)}. ${worst === 'fa' ? 'Consigliato 1 giorno' : 'Consigliati almeno 2 giorni'} di pausa: puoi ripartire da ${dayTxt(from)}. Decidi tu.` });
+      else if (worst === 'ok' && lastA.date >= addDays(today, -2)) out.push({ c: ANKLE.ok[1], t: 'Caviglia ok dopo l\'ultima corsa: puoi correre.' });
+      else if (worst !== 'ok') out.push({ c: ANKLE.ok[1], t: `Pausa consigliata finita (caviglia: ${worst === 'fa' ? 'fastidio' : 'dolore'} il ${dayTxt(lastA.date)}).` });
+    }
+    const dates = new Set(log.map(e => e.date));
+    if (dates.has(addDays(today, -1)) && dates.has(addDays(today, -2))) out.push({ c: '#E0B04A', t: 'Sarebbe il 3° giorno di corsa di fila: di solito la caviglia non regge. Meglio un giorno di pausa.' });
+    const legs = doneSessions().find(s => s.endedAt && ymd(new Date(s.endedAt)) === addDays(today, -1) && /lower|gambe|legs/i.test(dayOf(s.week, s.day).name));
+    if (legs) out.push({ c: '#E0B04A', t: 'Ieri hai fatto gambe (' + esc(dayOf(legs.week, legs.day).name) + '): se puoi, sposta la corsa a domani.' });
+    return out;
+  }
+  function blocksBar(p, done) {
+    const parts = ['<i style="flex:5;background:#C9C6BE"></i>'];
+    for (let k = 0; k < p.reps; k++) { parts.push(`<i style="flex:${p.run};background:${done != null && k >= done ? '#E7E4DD' : RUN_COL}"></i>`); if (p.walk) parts.push(`<i style="flex:${p.walk};background:#C9C6BE"></i>`); }
+    parts.push('<i style="flex:5;background:#C9C6BE"></i>');
+    return `<div class="rbar">${parts.join('')}</div><div class="rbar-lg"><span>5' camminata</span><span>${p.walk ? `${p.reps} × (${p.run}' corsa + ${p.walk}')` : `${p.run}' di corsa continua`}</span><span>5' camminata</span></div>`;
+  }
+  const ankleDot = (k, size) => `<span class="adot" style="${k ? 'background:' + ANKLE[k][1] : 'border:1.5px solid #5B6066'};${size ? 'width:' + size + 'px;height:' + size + 'px' : ''}" aria-hidden="true"></span>`;
+  function renderRunCard() {
+    const st = runState(); const it = nextRunItem(st); const p = it.p; const log = runLog(); const today = ymd();
+    let h = '';
+    // domanda della mattina dopo (o prima della corsa successiva) sull'ultima corsa
+    const last = log[log.length - 1];
+    if (last && !last.src && last.date < today && !last.ankleMorning) {
+      h += `<div class="card runq"><div class="label" style="color:var(--sub)">Caviglia · dopo la corsa di ${esc(dayTxt(last.date))}</div><div style="font-size:17px;font-weight:700;margin:6px 0 10px">Come sta stamattina?</div>
+        <div class="aseg">${Object.entries(ANKLE).map(([k, a]) => `<button data-act="runam" data-v="${k}">${ankleDot(k, 12)}${a[0]}</button>`).join('')}</div>
+        <div class="xs sub" style="margin-top:8px">Serve solo a suggerirti quanto recuperare. Il resto lo decidi tu.</div></div>`;
+    }
+    const doneToday = log.filter(e => e.date === today && !e.src);
+    const total = p.reps * (p.run + p.walk) + 10;
+    let top, facts, info = '';
+    if (it.sess) {
+      top = `<span>CORSA · SETTIMANA ${st.next.w} · SEDUTA ${st.next.id}</span><span>${total} MIN</span>`;
+      facts = `<div><span class="num">${p.reps * p.run}'</span><span>di corsa</span></div><div><span class="num">${p.run}'</span><span>blocco più lungo</span></div><div><span class="num">${st.next.idx}/${RUN_PLAN.length}</span><span>seduta</span></div>`;
+      const prev = log.filter(e => e.status === 'done' && e.sess).slice(-1)[0];
+      info = st.retry ? `Da rifare: il ${esc(dayTxt(st.retry.date))} ti eri fermato a <b>${st.retry.doneReps ?? '?'} su ${p.reps}</b>.` : prev ? `Ultima: <b>${esc(prev.sess)} · ${esc(bigTxt(planById(prev.sess)))}</b>, ${esc(dayTxt(prev.date))}. Ritmo comodo, da riuscire a parlare.` : 'Ritmo comodo, da riuscire a parlare.';
+    } else {
+      const ph = st.phase === '5k' ? 'VERSO I 5 KM' : st.phase === '10k' ? 'VERSO I 10 KM' : 'TAPPA 3 · RITMO';
+      top = `<span>CORSA · ${ph}</span><span>${total} MIN</span>`;
+      facts = `<div><span class="num">${p.run}'</span><span>di corsa continua</span></div><div><span class="num">${st.count}/${RUN_EVERY}</span><span>uscite a ${p.run}'</span></div><div><span class="num">${st.phase === '5k' ? '5' : '10'}</span><span>km da raggiungere</span></div>`;
+      info = st.phase === 'ritmo' ? 'Hai corso 10 km: la fase di ritmo (6:00 al km) la definiamo insieme.' : `Dopo ${RUN_EVERY} uscite completate a ${p.run}' si sale a ${p.run + RUN_STEP}'. Ritmo comodo.`;
+      if (st.retry) info = `L'ultima volta ti eri fermato a <b>${st.retry.doneMin ?? '?'}'</b>: si riprova ${p.run}'. ` + info;
+    }
+    const adv = runAdvice();
+    h += `<div class="hero runhero"><div class="hero-band" style="background:${RUN_COL}"></div><div class="hero-in">
+      <div class="row hero-top">${top}</div>
+      <div class="row" style="align-items:baseline;gap:10px"><div class="hero-day" style="color:${RUN_COL};font-size:clamp(64px,20vw,84px)">${esc(bigTxt(p))}</div><div style="font-size:14px;font-weight:600;line-height:1.25;color:#3D4247">${p.walk ? `corsa<br>+ ${p.walk}' camminata` : 'di corsa<br>continua'}</div></div>
+      <div>${blocksBar(p)}</div>
+      <div class="hero-stats">${facts}</div>
+      <div class="hero-first" style="font-size:14px">${info}</div>
+      ${adv.map(a => `<div class="radv"><span class="dot" style="background:${a.c}"></span><span>${a.t}</span></div>`).join('')}
+      ${doneToday.length ? `<div class="radv"><span class="dot" style="background:var(--green)"></span><span>Oggi hai già segnato: ${doneToday.map(e => esc(e.sess || e.cont + "'")).join(', ')}.</span></div>` : ''}
+      <button class="hero-go" style="background:${RUN_COL};color:#fff" data-act="runlog">Segna la corsa fatta</button></div></div>
+      <button class="card row runlink" data-act="runplan"><div class="grow" style="text-align:left"><div class="label">Il tuo percorso</div><div style="font-size:14px;font-weight:700;margin-top:4px">8 settimane → 5 km → 10 km in 1 ora</div></div><span style="font-size:22px;color:var(--sub)">›</span></button>`;
+    return h;
+  }
+
+  // "Com'è andata": modulo a schermo intero (dati copiati dal riepilogo dell'Apple Watch, D9)
+  let rd = null;
+  function openRunForm(id) {
+    const e = id ? S.run.log.find(x => x.id === id) : null;
+    if (e) rd = JSON.parse(JSON.stringify(e));
+    else {
+      const it = nextRunItem(); const p = it.p;
+      const lastTread = runLog().filter(x => x.where === 'tread').slice(-1)[0];
+      const lastWhere = runLog().filter(x => x.where).slice(-1)[0];
+      const min = p.reps * (p.run + p.walk);
+      rd = { sess: it.sess || null, cont: it.cont || null, date: ymd(), status: 'done', doneReps: Math.max(0, p.reps - 1), doneMin: Math.max(1, p.run - 5), where: lastWhere ? lastWhere.where : 'out',
+        tmin: min, tsec: 0, dist: null, vRun: lastTread ? lastTread.vRun : 8.5, vWalk: lastTread ? lastTread.vWalk : 5.5, incl: lastTread ? lastTread.incl : 1, blk: null, hr: null, ankleEnd: null, note: '' };
+    }
+    view = 'run'; render(); window.scrollTo({ top: 0 });
+  }
+  function rdPlan() { return rd.sess ? planById(rd.sess) : { reps: 1, run: rd.cont || RUN_START, walk: 0 }; }
+  function rdCalc() {
+    const p = rdPlan(); const sec = (+rd.tmin || 0) * 60 + (+rd.tsec || 0);
+    let km = rd.dist;
+    if (rd.where === 'tread') {
+      const n = rd.status === 'stopped' ? (p.walk ? (+rd.doneReps || 0) : 1) : p.reps;
+      const runMin = p.walk ? p.run : (rd.status === 'stopped' ? (+rd.doneMin || 0) : p.run);
+      km = 0; for (let k = 0; k < n; k++) km += runMin * ((rd.blk && rd.blk[k]) || +rd.vRun || 0) / 60 + p.walk * (+rd.vWalk || 0) / 60;
+    }
+    return { sec, km, pace: paceTxt(sec, km) };
+  }
+  function renderRunForm() {
+    const p = rdPlan(); const c = rdCalc(); const editing = !!rd.id;
+    const seg = (k, opts) => `<div class="seg" style="grid-template-columns:repeat(${opts.length},minmax(0,1fr))">${opts.map(([v, l]) => `<button aria-selected="${rd[k] === v}" data-act="rf" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+    const inp = (k, label, val, mode) => `<label class="rf"><span>${label}</span><input data-rf="${k}" inputmode="${mode || 'decimal'}" value="${val == null ? '' : String(val).replace('.', ',')}" autocomplete="off"></label>`;
+    let h = `<div class="page runform"><div class="row" style="justify-content:space-between;height:40px"><button class="small sub" data-act="runcancel" style="font-weight:600;min-height:44px">‹ Annulla</button><span class="xs sub">${editing ? 'Modifica corsa' : ''}</span></div>
+      <div class="label" style="color:var(--sub)">${rd.sess ? `Seduta ${esc(rd.sess)} · ${esc(schemaTxt(p))}` : `Corsa continua · ${p.run}'`}</div>
+      <h1 class="cond" style="font-size:38px;margin:6px 0 16px">Com'è andata?</h1>
+      <div class="rsec"><span class="label">Giorno</span><input type="date" class="rdate" data-rf="date" value="${esc(rd.date)}" max="${ymd()}"></div>
+      <div class="rsec"><span class="label">L'hai completata?</span>${seg('status', [['done', p.walk ? 'Sì, tutta' : `Sì, tutti i ${p.run}'`], ['stopped', 'Mi sono fermato']])}
+      ${rd.status === 'stopped' ? `<div class="card row" style="margin-top:8px"><div class="grow"><div style="font-weight:700">${p.walk ? 'Intervalli fatti' : 'Minuti corsi'}</div><div class="xs sub">${rd.sess ? `La ${esc(rd.sess)} resta da rifare` : 'Si riprova la stessa durata'}</div></div>
+        <button class="rstep" data-act="rfstep" data-v="-1" aria-label="Uno in meno">−</button><span class="num" style="font-size:28px;min-width:64px;text-align:center">${p.walk ? `${rd.doneReps} di ${p.reps}` : `${rd.doneMin}'`}</span><button class="rstep" data-act="rfstep" data-v="1" aria-label="Uno in più">+</button></div>` : ''}</div>
+      <div class="rsec"><span class="label">Dove</span>${seg('where', [['out', 'All\'aperto'], ['tread', 'Tapis roulant']])}</div>
+      <div class="rpaper"><div class="hero-band" style="background:${RUN_COL}"></div><div class="rpaper-in">
+        <div class="xs" style="font-weight:700;letter-spacing:.06em;color:var(--paperMuted)">${rd.where === 'tread' ? 'DAL TAPIS (VELOCITÀ) E DALL\'OROLOGIO (TEMPO)' : 'DAL RIEPILOGO DELL\'APPLE WATCH'}</div>
+        <div class="rgrid">${inp('tmin', 'Tempo · minuti', rd.tmin, 'numeric')}${inp('tsec', 'secondi', rd.tsec, 'numeric')}</div>
+        ${rd.where === 'tread' ? `<div class="rgrid">${inp('vRun', 'Corsa (km/h)', rd.vRun)}${p.walk ? inp('vWalk', 'Camminata (km/h)', rd.vWalk) : inp('incl', 'Inclinazione (%)', rd.incl)}</div>${p.walk ? `<div class="rgrid">${inp('incl', 'Inclinazione (%)', rd.incl)}<div></div></div>` : ''}
+          <div class="rcalc"><span>Distanza calcolata${p.walk ? ` · ${rd.status === 'stopped' ? rd.doneReps : p.reps} × ${p.run}' + ${p.walk}'` : ''}</span><b class="num" id="rf-km">${kmTxt(c.km)} km</b></div>
+          ${p.walk && p.reps > 1 ? `<button class="xs" data-act="rfblk" style="color:var(--paperMuted);text-align:left;min-height:32px;text-decoration:underline">${rd.blk ? 'Stessa velocità in tutti i blocchi' : 'Hai cambiato velocità a metà? Correggi solo quel blocco ›'}</button>` : ''}
+          ${rd.blk ? `<div class="rgrid">${rd.blk.map((v, k) => inp('blk' + k, `Blocco ${k + 1} (km/h)`, v)).join('')}</div>` : ''}`
+        : `<div class="rgrid">${inp('dist', 'Distanza (km)', rd.dist)}<div></div></div>`}
+        <div class="rgrid">${inp('hr', 'Battiti medi (facoltativo)', rd.hr, 'numeric')}<div></div></div>
+        <div class="rcalc big"><span>Ritmo medio, calcolato</span><b class="num" id="rf-pace" style="color:${RUN_COL}">${c.pace} /km</b></div>
+        <div class="xs" style="color:var(--paperMuted);line-height:1.35">${p.walk ? 'Dall\'avvio dopo i 5\' di camminata allo stop prima degli ultimi 5\': comprende il minuto di camminata tra un blocco e l\'altro.' : 'Dall\'avvio dopo i 5\' di camminata allo stop prima degli ultimi 5\'.'}</div>
+      </div></div>
+      <div class="rsec"><span class="label">Caviglia a fine corsa</span><div class="aseg">${Object.entries(ANKLE).map(([k, a]) => `<button data-act="rf" data-k="ankleEnd" data-v="${k}" aria-pressed="${rd.ankleEnd === k}" style="${rd.ankleEnd === k ? 'border-color:' + a[1] : ''}">${ankleDot(k, 12)}${a[0]}</button>`).join('')}</div>
+        <div class="xs sub" style="margin-top:6px">Domani mattina te lo richiedo con un tocco.</div></div>
+      <div class="rsec"><span class="label">Nota</span><textarea data-rf="note" class="rnote" placeholder="Es. ritmo comodo, terreno duro…">${esc(rd.note || '')}</textarea></div>
+      <button class="hero-go" style="background:${RUN_COL};color:#fff;margin-top:20px" data-act="runsave">${editing ? 'Salva le modifiche' : 'Salva la corsa'}</button>
+      ${editing ? `<div style="height:10px"></div><button class="btn danger" data-act="rundel">Elimina questa corsa</button>` : `<div class="small sub" style="text-align:center;margin-top:12px">${rd.status === 'stopped' ? (rd.sess ? `Prossima volta: di nuovo la ${esc(rd.sess)} (${esc(bigTxt(p))}).` : `Prossima volta: di nuovo ${p.run}'.`) : nextAfterTxt()}</div>`}
+    </div>`;
+    return h;
+  }
+  function nextAfterTxt() {
+    if (!rd.sess) return '';
+    const k = RUN_PLAN.findIndex(p => p.id === rd.sess); const n = RUN_PLAN.slice(k + 1).find(p => !planDone(p.id));
+    return n ? `Prossima seduta: ${n.id} · ${bigTxt(n)}${n.run > (RUN_PLAN[k] || {}).run ? ` (primo blocco da ${n.run}')` : ''}.` : 'Ultima seduta del programma: poi si passa ai 5 km!';
+  }
+  function rdUpdateCalc() { const c = rdCalc(); const a = $('#rf-km'), b = $('#rf-pace'); if (a) a.textContent = kmTxt(c.km) + ' km'; if (b) b.textContent = c.pace + ' /km'; }
+  function saveRun() {
+    const p = rdPlan(); const c = rdCalc();
+    if (!rd.date) { toast('Manca il giorno'); return; }
+    const e = { id: rd.id || ('r' + Date.now().toString(36)), ts: rd.ts || Date.now(), date: rd.date, sess: rd.sess, cont: rd.cont, status: rd.status, where: rd.where,
+      time: c.sec || null, dist: c.km > 0 ? Math.round(c.km * 100) / 100 : null, hr: rd.hr || null, ankleEnd: rd.ankleEnd, ankleMorning: rd.ankleMorning || null, note: (rd.note || '').trim() };
+    if (rd.status === 'stopped') { if (p.walk) e.doneReps = +rd.doneReps; else e.doneMin = +rd.doneMin; }
+    if (rd.where === 'tread') { e.vRun = rd.vRun; e.vWalk = p.walk ? rd.vWalk : null; e.incl = rd.incl; if (rd.blk) e.blk = rd.blk; }
+    if (rd.src) e.src = rd.src;
+    const i = S.run.log.findIndex(x => x.id === e.id);
+    if (i >= 0) S.run.log[i] = e; else S.run.log.push(e);
+    const wasEdit = !!rd.id; rd = null; view = 'tabs'; S.ui.tab = 'oggi'; save(); render(); window.scrollTo({ top: 0 });
+    if (wasEdit) { toast('Corsa aggiornata'); return; }
+    const it = nextRunItem();
+    toast(e.status === 'done' ? `Corsa salvata · prossima: ${it.sess ? it.sess + ' · ' + bigTxt(it.p) : it.cont + "' continui"}` : 'Corsa salvata · la rifai la prossima volta');
+  }
+
+  // "Il tuo percorso" (Programmi → Corsa)
+  function renderRunPlan() {
+    const st = runState(); const log = runLog();
+    const curW = st.next ? st.next.w : 9;
+    const sel = S.ui.runWeek || curW;
+    const pct = Math.round(st.nDone / RUN_PLAN.length * 100);
+    const stage = (n, title, state, body, right) => `<div class="${state === 'now' ? 'rstage now' : state === 'done' ? 'rstage done' : 'rstage todo'}"><div class="row" style="justify-content:space-between"><span class="label" style="color:${state === 'now' ? 'var(--paperMuted)' : 'var(--sub)'}">Tappa ${n} · ${state === 'done' ? 'fatta ✓' : state === 'now' ? 'in corso' : n === 3 ? 'obiettivo lontano' : 'da fare'}</span>${right || ''}</div><div style="font-size:18px;font-weight:800;margin-top:4px">${title}</div>${body || ''}</div>`;
+    let h = `<div class="rstages">`;
+    h += stage(1, 'Programma 8 settimane', st.phase === 'plan' ? 'now' : 'done', st.phase === 'plan' ? `<div class="rprog"><i style="width:${pct}%"></i></div><div class="xs" style="margin-top:6px;color:var(--paperMuted)">Settimana ${curW > 8 ? 8 : curW} di 8 · fino a 30' di corsa continua</div>` : '', `<span class="num" style="font-size:24px;color:${st.phase === 'plan' ? RUN_COL : 'var(--sub)'}">${st.nDone}/${RUN_PLAN.length}</span>`);
+    h += stage(2, '5 km, un passo alla volta', st.phase === '5k' ? 'now' : st.r5 ? 'done' : 'todo', `<div class="small" style="margin-top:4px;line-height:1.35;opacity:.85">Obiettivo in minuti a ritmo comodo: <span class="num" style="font-size:17px">30' → 35' → 40'</span>… +5' dopo ${RUN_EVERY} uscite completate. Fatta quando un'uscita arriva a 5 km.${st.phase === '5k' ? ` <b>Ora: ${st.target}' (${st.count}/${RUN_EVERY}).</b>` : ''}${st.r5 ? ` Raggiunta il ${esc(dayTxt(st.r5.date))}.` : ''}</div>`);
+    h += stage(3, '10 km in 1 ora', st.phase === '10k' || st.phase === 'ritmo' ? 'now' : 'todo', `<div class="small" style="margin-top:4px;line-height:1.35;opacity:.85">Prima la distanza (fino a 10 km comodi), poi il ritmo: un'uscita a settimana con tratti a 6:00 al km.${st.phase === '10k' ? ` <b>Ora: ${st.target}' continui (${st.count}/${RUN_EVERY}).</b>` : ''}</div>`, '<span class="num" style="font-size:20px;opacity:.8">6:00 /km</span>');
+    h += `</div>`;
+    h += `<div class="section"><div class="weeks" style="grid-template-columns:repeat(9,minmax(0,1fr))">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(w => {
+      const ps = RUN_PLAN.filter(p => p.w === w); const all = w === 9 ? st.phase !== 'plan' && false : ps.every(p => planDone(p.id));
+      const cls = all ? 'done' : w === curW ? 'now' : 'todo';
+      return `<button class="${cls}${w === sel ? ' sel' : ''}" data-act="runweek" data-v="${w}" aria-label="${w === 9 ? 'Dopo le 8 settimane' : 'Settimana ' + w}"></button>`; }).join('')}</div>
+      <div class="row xs sub" style="justify-content:space-between;margin-top:6px"><span>sett. 1</span><span>8</span><span>dopo</span></div></div>`;
+    if (sel <= 8) {
+      const ps = RUN_PLAN.filter(p => p.w === sel);
+      h += `<div class="section"><div class="row" style="justify-content:space-between"><span class="label">Settimana ${sel}</span><span class="xs sub">${ps.filter(p => planDone(p.id)).length} di 5 fatte</span></div><div style="display:flex;flex-direction:column;gap:8px">`;
+      for (const p of ps) {
+        const tries = log.filter(e => e.sess === p.id); const ok = tries.find(e => e.status === 'done'); const isNext = st.next && st.next.id === p.id;
+        const sub = ok ? `${dayTxt(ok.date)} · completata${tries.length > 1 ? ' (rifatta)' : ''}${ok.dist ? ' · ' + kmTxt(ok.dist) + ' km' : ''}` : isNext && st.retry ? `da rifare · fermato a ${st.retry.doneReps ?? '?'} su ${p.reps}` : `${p.reps * p.run}' di corsa · ${p.reps * (p.run + p.walk) + 10}' in tutto`;
+        h += `<button class="state ${ok ? 'done' : isNext ? 'now' : 'todo'}" data-act="runsess" data-v="${p.id}" style="width:100%;text-align:left;min-height:56px"><span class="num" style="font-size:22px;width:38px">${p.id}</span><span class="grow"><span style="display:block;font-weight:700">${esc(schemaTxt(p))}</span><span class="xs" style="opacity:.8">${esc(sub)}</span></span>${ok ? ICON.check : isNext ? '<span class="xs" style="font-weight:800">PROSSIMA</span>' : ''}</button>`;
+      }
+      h += `</div></div>`;
+    } else {
+      h += `<div class="section"><span class="label">Dopo le 8 settimane</span><div class="card small sub" style="line-height:1.45">${st.phase === 'plan' ? `Si parte da ${RUN_START}' di corsa continua a ritmo comodo. Dopo ${RUN_EVERY} uscite completate alla stessa durata si sale di ${RUN_STEP}'. Fai prima le sedute del programma.` : `Obiettivo attuale: <b style="color:#fff">${st.target}' continui</b> · ${st.count} di ${RUN_EVERY} uscite fatte.`}</div></div>`;
+    }
+    const recent = [...log].reverse().slice(0, 8);
+    h += `<div class="section"><span class="label">Ultime corse</span>${recent.length ? `<div class="card" style="padding:2px 14px">${recent.map(e => `<button class="rrow" data-act="runedit" data-v="${esc(e.id)}"><span class="xs sub" style="width:68px;text-align:left">${esc(dayTxt(e.date))}</span><span class="grow" style="text-align:left"><span style="display:block;font-weight:700">${e.sess ? esc(e.sess) + ' · ' + esc(bigTxt(planById(e.sess))) : esc(e.cont + "' continui")}</span><span class="xs" style="color:${e.status === 'stopped' ? '#E0B04A' : 'var(--sub)'}">${e.status === 'stopped' ? `fermato a ${e.doneReps != null ? e.doneReps + ' su ' + planById(e.sess).reps : (e.doneMin ?? '?') + "'"}` : 'completata'}${e.dist ? ' · ' + kmTxt(e.dist) + ' km' : ''}${e.time && e.dist ? ' · ' + paceTxt(e.time, e.dist) + ' /km' : ''}${e.where === 'tread' ? ' · tapis' : ''}</span></span><span class="row" style="gap:4px" aria-label="Caviglia: ${e.ankleEnd ? ANKLE[e.ankleEnd][0] : 'non segnata'} a fine corsa, ${e.ankleMorning ? ANKLE[e.ankleMorning][0] : 'non segnata'} la mattina dopo">${ankleDot(e.ankleEnd)}${ankleDot(e.ankleMorning)}</span></button>`).join('')}</div>
+      <div class="xs sub" style="margin:8px 4px 0;line-height:1.4">I due pallini sono la caviglia: a fine corsa e la mattina dopo. Le corse importate dall'Excel non li hanno. Tocca una corsa per correggerla.</div>`
+      : `<div class="card small sub" style="line-height:1.45">Nessuna corsa ancora. Puoi caricare il tuo storico dall'Excel in Impostazioni → Carica lo storico della corsa.</div>`}</div>`;
+    return h;
+  }
+  function runSessSheet(id) {
+    const p = planById(id); const tries = runLog().filter(e => e.sess === id);
+    sheet(`<h3 class="cond" style="font-size:30px">Seduta ${esc(id)} · ${esc(schemaTxt(p))}</h3>
+      <div class="small sub" style="margin:-6px 0 12px">${p.reps * p.run}' di corsa · ${p.reps * (p.run + p.walk) + 10}' con le camminate</div>
+      ${tries.length ? tries.map(e => `<button class="opt" data-act="runedit" data-v="${esc(e.id)}"><span class="grow"><b>${esc(dayTxt(e.date))}</b> · ${e.status === 'done' ? 'completata' : 'fermato a ' + (e.doneReps ?? '?') + ' su ' + p.reps}${e.dist ? ' · ' + kmTxt(e.dist) + ' km' : ''}${e.note ? `<br><span class="xs sub">${esc(e.note)}</span>` : ''}</span><span class="xs sub">modifica</span></button>`).join('') : '<div class="small sub" style="margin-bottom:12px">Non ancora fatta.</div>'}`);
+  }
+  function exportRunCSV() {
+    const rows = [['Data', 'Seduta', 'Schema', 'Stato', 'Fatti', 'Dove', 'Tempo', 'Distanza (km)', 'Ritmo (/km)', 'Battiti', 'Vel. corsa', 'Vel. camminata', 'Inclinazione', 'Caviglia fine corsa', 'Caviglia mattina dopo', 'Nota']];
+    for (const e of runLog()) {
+      const p = e.sess ? planById(e.sess) : { reps: 1, run: e.cont, walk: 0 };
+      rows.push([dOf(e.date).toLocaleDateString('it-IT'), e.sess || 'continua', schemaTxt(p), e.status === 'done' ? 'Completata' : 'Fermato', e.doneReps ?? e.doneMin ?? '', e.where === 'tread' ? 'Tapis' : e.where === 'out' ? 'Aperto' : '', e.time ? mmss(e.time) : '', e.dist ? fmt(e.dist) : '', e.time && e.dist ? paceTxt(e.time, e.dist) : '', e.hr || '', e.vRun ? fmt(e.vRun) : '', e.vWalk ? fmt(e.vWalk) : '', e.incl != null ? fmt(e.incl) : '', e.ankleEnd ? ANKLE[e.ankleEnd][0] : '', e.ankleMorning ? ANKLE[e.ankleMorning][0] : '', e.note || '']);
+    }
+    const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\n');
+    download('app-palestra-corse-' + new Date().toISOString().slice(0, 10) + '.csv', '﻿' + csv, 'text/csv');
+  }
+
   // ---------- PROGRAMMI ----------
   function renderProgrammi() {
     const nw = nextWorkout();
     const curWeek = activeSession() ? activeSession().week : nw ? nw.w : 12;
     const sel = S.ui.progWeek || curWeek;
-    let h = `<div class="page"><h1 class="cond page-title">Programmi</h1>`;
+    const kind = S.ui.progKind || 'palestra';
+    let h = `<div class="page"><h1 class="cond page-title">Programmi</h1>
+      <div role="tablist" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:14px"><button role="tab" aria-selected="${kind === 'palestra'}" data-act="progkind" data-v="palestra">Palestra</button><button role="tab" aria-selected="${kind === 'corsa'}" data-act="progkind" data-v="corsa">Corsa</button></div>`;
+    if (kind === 'corsa') return h + renderRunPlan() + '</div>';
     h += `<div class="card"><div class="row" style="align-items:flex-start"><div class="grow"><div class="xs" style="font-weight:700;color:var(--green)">ATTIVO</div>
       <div class="cond" style="font-size:28px;margin-top:2px">${esc(P.name)}</div><div class="small sub" style="margin-top:4px">Upper · Lower · Push · Pull · Arms · di ${esc(P.author)}</div></div></div>
       <div class="row small sub" style="justify-content:space-between;margin:12px 0 8px"><span>Settimana ${curWeek} di ${P.weeks.length}</span><span>scarico in sett. 7</span></div>
@@ -1160,8 +1403,13 @@
         <button class="setting" data-act="bw" style="width:100%;text-align:left"><div class="grow"><div style="font-weight:600">Peso corporeo</div><div class="xs sub">Serve per i record degli esercizi con assistenza (trazioni)</div></div><span class="num" style="font-size:22px">${fmt(S.settings.bw)} kg</span></button>
         <button class="setting" data-act="gympick" style="width:100%;text-align:left"><div class="grow"><div style="font-weight:600">Palestra</div><div class="xs sub">Resta quella dell'ultimo allenamento; la cambi anche da Oggi prima di iniziare</div></div><span style="font-weight:700">📍 ${esc(curGym().name)} ▾</span></button>
         <button class="setting" data-act="plates" style="width:100%;text-align:left"><div class="grow"><div style="font-weight:600">Dischi della ${esc(curGym().name)}</div><div class="xs sub">Per il disegno di bilancieri e macchine a dischi e per i salti di +/−</div></div><span class="num" style="font-size:20px">${platesList().map(fmt).join(' · ')}</span></button></div>
+      <div class="section"><span class="label">Corsa</span><div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <div class="small sub">${S.run.log.length} corse registrate${S.run.log.some(e => e.src === 'excel') ? ' (' + S.run.log.filter(e => e.src === 'excel').length + ' dall\'Excel)' : ''}. Lo storico dell'Excel si carica una volta sola dal file che ti prepara Claude (non va online).</div>
+        <label class="btn ghost" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Carica lo storico della corsa<input type="file" accept="application/json,.json" data-act="import" hidden></label>
+        <button class="btn ghost" data-act="runcsv">Esporta le corse per Excel (CSV)</button>
+      </div></div>
       <div class="section"><span class="label">Backup dei dati</span><div class="card" style="display:flex;flex-direction:column;gap:10px">
-        <div class="small sub">I dati restano su questo iPhone. Fai un backup ogni tanto e salvalo su Google Drive o sul PC: se cambi telefono lo reimporti da qui.</div>
+        <div class="small sub">I dati (palestra e corsa) restano su questo iPhone. Fai un backup ogni tanto e salvalo su Google Drive o sul PC: se cambi telefono lo reimporti da qui.</div>
         <button class="btn" data-act="export">Esporta backup</button>
         <button class="btn ghost" data-act="csv">Esporta per Excel (CSV)</button>
         <label class="btn ghost" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Ripristina da un backup<input type="file" accept="application/json,.json" data-act="import" hidden></label>
@@ -1697,6 +1945,34 @@
         S.since = S.since || {}; S.since[v] = last ? last.s.order : 0; save(); render(); toast('Fatto: si riparte dall\'ultimo allenamento'); break;
       }
       case 'soon': toast(v + ' arriva in una prossima versione'); break;
+      // corsa (2.2)
+      case 'progkind': S.ui.progKind = v; save(); render(); window.scrollTo({ top: 0 }); break;
+      case 'runplan': S.ui.tab = 'programmi'; S.ui.progKind = 'corsa'; S.ui.runWeek = null; save(); render(); window.scrollTo({ top: 0 }); break;
+      case 'runweek': S.ui.runWeek = +v; save(); render(); break;
+      case 'runsess': runSessSheet(v); break;
+      case 'runlog': openRunForm(); break;
+      case 'runedit': closeSheet(); openRunForm(v); break;
+      case 'runcancel': rd = null; view = 'tabs'; render(); window.scrollTo({ top: 0 }); break;
+      case 'rf': {
+        const k = el.dataset.k; rd[k] = (k === 'ankleEnd' && rd[k] === v) ? null : v;
+        const y = window.scrollY; render(); window.scrollTo({ top: y }); break;
+      }
+      case 'rfstep': {
+        const p = rdPlan(); const d = +v;
+        if (p.walk) rd.doneReps = Math.max(0, Math.min(p.reps - 1, (+rd.doneReps || 0) + d)); else rd.doneMin = Math.max(0, Math.min(p.run - 1, (+rd.doneMin || 0) + d));
+        const y = window.scrollY; render(); window.scrollTo({ top: y }); break;
+      }
+      case 'rfblk': { const p = rdPlan(); rd.blk = rd.blk ? null : Array.from({ length: p.reps }, () => rd.vRun); const y = window.scrollY; render(); window.scrollTo({ top: y }); break; }
+      case 'runsave': saveRun(); break;
+      case 'rundel': {
+        if (!await ask('Eliminare questa corsa?', dayTxt(rd.date) + (rd.sess ? ' · seduta ' + rd.sess : '') + '. Non si può annullare.', 'Elimina', true)) break;
+        S.run.log = S.run.log.filter(x => x.id !== rd.id); rd = null; view = 'tabs'; save(); render(); toast('Corsa eliminata'); break;
+      }
+      case 'runam': {
+        const last = runLog().slice(-1)[0]; if (!last) break;
+        last.ankleMorning = v; save(); render(); toast(v === 'ok' ? 'Bene: caviglia ok' : v === 'fa' ? 'Segnato: consigliato 1 giorno di pausa' : 'Segnato: consigliati almeno 2 giorni di pausa'); break;
+      }
+      case 'runcsv': exportRunCSV(); break;
       case 'pweek': S.ui.progWeek = +v; save(); render(); break;
       case 'dayinfo': dayInfo(+el.dataset.w, +el.dataset.d); break;
       case 'gympick': gymSheet(''); break;
@@ -1724,7 +2000,7 @@
       }
       case 'bw': { const n = await promptNum('Peso corporeo in kg', S.settings.bw); if (n) { S.settings.bw = n; save(); render(); } break; }
       case 'reset':
-        if (await ask('Azzerare tutto?', 'Cancello tutti i dati registrati nell\'app e riparto dallo storico dell\'Excel. Prima conviene esportare un backup.', 'Azzera tutto', true)) { S = freshState({ program: S.program, catalog: S.catalog, history: S.sessions.filter(x => x.src === 'excel') }); bindData(); save(); render(); toast('Dati azzerati'); }
+        if (await ask('Azzerare tutto?', 'Cancello tutti i dati registrati nell\'app e riparto dallo storico dell\'Excel. Prima conviene esportare un backup.', 'Azzera tutto', true)) { const runX = ((S.run && S.run.log) || []).filter(e => e.src === 'excel'); S = freshState({ program: S.program, catalog: S.catalog, history: S.sessions.filter(x => x.src === 'excel') }); S.run = { log: runX }; bindData(); save(); render(); toast('Dati azzerati'); }
         break;
       // allenamento
       case 'slot': goSlot(+v); break;
@@ -2061,6 +2337,12 @@
   });
   document.addEventListener('input', e => {
     const el = e.target;
+    if (el.dataset.rf && rd) {   // 2.2: modulo "Com'è andata"
+      const k = el.dataset.rf;
+      if (k === 'date' || k === 'note') rd[k] = el.value;
+      else { const n = numOrNull(el.value); if (k.startsWith('blk')) rd.blk[+k.slice(3)] = n; else rd[k] = n; }
+      rdUpdateCalc(); return;
+    }
     if (!el.dataset.edit || !draft) return;
     const x = draft.entries[el.dataset.si].sets[+el.dataset.i];
     const n = numOrNull(el.value);
@@ -2073,9 +2355,19 @@
     r.onload = () => {
       try {
         const d = JSON.parse(r.result);
-        if (d.app !== 'app-palestra' || (!d.state && !d.seed)) throw new Error('file non valido');
+        if (d.app !== 'app-palestra' || (!d.state && !d.seed && !d.run)) throw new Error('file non valido');
+        if (d.kind === 'corsa-storico' && d.run) {   // 2.2: storico della corsa dall'Excel (file privato)
+          if (!S) { toast('Prima carica il file dei dati della palestra'); return; }
+          const nEx = S.run.log.filter(e => e.src === 'excel').length, nApp = S.run.log.filter(e => !e.src).length;
+          ask('Caricare lo storico della corsa?', d.run.log.length + ' corse dall\'Excel (dal ' + dayTxt(d.run.log[0].date) + ' al ' + dayTxt(d.run.log[d.run.log.length - 1].date) + ').' + (nEx ? ' Sostituisco le ' + nEx + ' corse importate prima.' : '') + (nApp ? ' Le ' + nApp + ' corse segnate nell\'app restano.' : ''), 'Carica').then(ok => {
+            if (!ok) return;
+            S.run.log = S.run.log.filter(e => e.src !== 'excel').concat(d.run.log.map(e => Object.assign({}, e, { src: 'excel' })));
+            save(); render(); toast('Storico della corsa caricato');
+          });
+          return;
+        }
         if (d.seed) {
-          const go = () => { S = freshState(d.seed); bindData(); save(); render(); toast('Dati caricati'); };
+          const go = () => { const keepRun = S && S.run; S = freshState(d.seed); if (keepRun) S.run = keepRun; bindData(); save(); render(); toast('Dati caricati'); };
           if (!S) { go(); return; }
           ask('Ricaricare i dati iniziali?', 'Sostituisco tutto con il programma e lo storico del file. Prima conviene esportare un backup.', 'Ricarica', true).then(ok => { if (ok) go(); });
           return;
