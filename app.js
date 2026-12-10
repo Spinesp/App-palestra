@@ -1,10 +1,10 @@
-/* App Palestra – moduli Palestra e Corsa (dalla 2.2) */
+/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto) */
 (function () {
   'use strict';
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '2.2.0';
+  const VERSION = '2.2.1';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -1079,18 +1079,22 @@
       const lastWhere = runLog().filter(x => x.where).slice(-1)[0];
       const min = p.reps * (p.run + p.walk);
       rd = { sess: it.sess || null, cont: it.cont || null, date: ymd(), status: 'done', doneReps: Math.max(0, p.reps - 1), doneMin: Math.max(1, p.run - 5), where: lastWhere ? lastWhere.where : 'out',
-        tmin: min, tsec: 0, dist: null, vRun: lastTread ? lastTread.vRun : 8.5, vWalk: lastTread ? lastTread.vWalk : 5.5, incl: lastTread ? lastTread.incl : 1, blk: null, hr: null, ankleEnd: null, note: '' };
+        tmin: null, tsec: null, dist: null, vRun: lastTread ? lastTread.vRun : 8.5, vWalk: lastTread ? lastTread.vWalk : 5.5, incl: lastTread ? lastTread.incl : 1, blk: null, hr: null, ankleEnd: null, note: '' };
     }
     view = 'run'; render(); window.scrollTo({ top: 0 });
   }
   function rdPlan() { return rd.sess ? planById(rd.sess) : { reps: 1, run: rd.cont || RUN_START, walk: 0 }; }
+  // Tapis (2.2.1): tempo e distanza delle sole ripetute, calcolati dallo schema e dalle velocità del tapis
+  // (l'orologio sul tapis sovrastima la distanza). All'aperto: durata e distanza dal riepilogo dell'orologio.
+  function rdBlocks() { const p = rdPlan(); return rd.status === 'stopped' ? (p.walk ? (+rd.doneReps || 0) : 1) : p.reps; }
   function rdCalc() {
-    const p = rdPlan(); const sec = (+rd.tmin || 0) * 60 + (+rd.tsec || 0);
+    const p = rdPlan(); let sec = (+rd.tmin || 0) * 60 + (+rd.tsec || 0);
     let km = rd.dist;
     if (rd.where === 'tread') {
-      const n = rd.status === 'stopped' ? (p.walk ? (+rd.doneReps || 0) : 1) : p.reps;
+      const n = rdBlocks();
       const runMin = p.walk ? p.run : (rd.status === 'stopped' ? (+rd.doneMin || 0) : p.run);
       km = 0; for (let k = 0; k < n; k++) km += runMin * ((rd.blk && rd.blk[k]) || +rd.vRun || 0) / 60 + p.walk * (+rd.vWalk || 0) / 60;
+      sec = n * (runMin + p.walk) * 60;
     }
     return { sec, km, pace: paceTxt(sec, km) };
   }
@@ -1107,16 +1111,16 @@
         <button class="rstep" data-act="rfstep" data-v="-1" aria-label="Uno in meno">−</button><span class="num" style="font-size:28px;min-width:64px;text-align:center">${p.walk ? `${rd.doneReps} di ${p.reps}` : `${rd.doneMin}'`}</span><button class="rstep" data-act="rfstep" data-v="1" aria-label="Uno in più">+</button></div>` : ''}</div>
       <div class="rsec"><span class="label">Dove</span>${seg('where', [['out', 'All\'aperto'], ['tread', 'Tapis roulant']])}</div>
       <div class="rpaper"><div class="hero-band" style="background:${RUN_COL}"></div><div class="rpaper-in">
-        <div class="xs" style="font-weight:700;letter-spacing:.06em;color:var(--paperMuted)">${rd.where === 'tread' ? 'DAL TAPIS (VELOCITÀ) E DALL\'OROLOGIO (TEMPO)' : 'DAL RIEPILOGO DELL\'APPLE WATCH'}</div>
-        <div class="rgrid">${inp('tmin', 'Tempo · minuti', rd.tmin, 'numeric')}${inp('tsec', 'secondi', rd.tsec, 'numeric')}</div>
+        <div class="xs" style="font-weight:700;letter-spacing:.06em;color:var(--paperMuted)">${rd.where === 'tread' ? 'LE VELOCITÀ DEL TAPIS' : 'DAL RIEPILOGO DELL\'APPLE WATCH'}</div>
         ${rd.where === 'tread' ? `<div class="rgrid">${inp('vRun', 'Corsa (km/h)', rd.vRun)}${p.walk ? inp('vWalk', 'Camminata (km/h)', rd.vWalk) : inp('incl', 'Inclinazione (%)', rd.incl)}</div>${p.walk ? `<div class="rgrid">${inp('incl', 'Inclinazione (%)', rd.incl)}<div></div></div>` : ''}
-          <div class="rcalc"><span>Distanza calcolata${p.walk ? ` · ${rd.status === 'stopped' ? rd.doneReps : p.reps} × ${p.run}' + ${p.walk}'` : ''}</span><b class="num" id="rf-km">${kmTxt(c.km)} km</b></div>
+          <div class="rcalc"><span>Tempo${p.walk ? ` · ${rdBlocks()} × (${p.run}' + ${p.walk}')` : ''}</span><b class="num" id="rf-time">${Math.floor(c.sec / 60)}:${String(c.sec % 60).padStart(2, '0')}</b></div>
+          <div class="rcalc"><span>Distanza calcolata</span><b class="num" id="rf-km">${kmTxt(c.km)} km</b></div>
           ${p.walk && p.reps > 1 ? `<button class="xs" data-act="rfblk" style="color:var(--paperMuted);text-align:left;min-height:32px;text-decoration:underline">${rd.blk ? 'Stessa velocità in tutti i blocchi' : 'Hai cambiato velocità a metà? Correggi solo quel blocco ›'}</button>` : ''}
-          ${rd.blk ? `<div class="rgrid">${rd.blk.map((v, k) => inp('blk' + k, `Blocco ${k + 1} (km/h)`, v)).join('')}</div>` : ''}`
-        : `<div class="rgrid">${inp('dist', 'Distanza (km)', rd.dist)}<div></div></div>`}
+          ${rd.blk ? `<div class="rgrid">${rd.blk.slice(0, rdBlocks()).map((v, k) => inp('blk' + k, `Blocco ${k + 1} (km/h)`, v)).join('')}</div>` : ''}`
+        : `<div class="rgrid">${inp('tmin', 'Durata · minuti', rd.tmin, 'numeric')}${inp('tsec', 'secondi', rd.tsec, 'numeric')}</div><div class="rgrid">${inp('dist', 'Distanza (km)', rd.dist)}<div></div></div>`}
         <div class="rgrid">${inp('hr', 'Battiti medi (facoltativo)', rd.hr, 'numeric')}<div></div></div>
         <div class="rcalc big"><span>Ritmo medio, calcolato</span><b class="num" id="rf-pace" style="color:${RUN_COL}">${c.pace} /km</b></div>
-        <div class="xs" style="color:var(--paperMuted);line-height:1.35">${p.walk ? 'Dall\'avvio dopo i 5\' di camminata allo stop prima degli ultimi 5\': comprende il minuto di camminata tra un blocco e l\'altro.' : 'Dall\'avvio dopo i 5\' di camminata allo stop prima degli ultimi 5\'.'}</div>
+        <div class="xs" style="color:var(--paperMuted);line-height:1.35">${rd.where === 'tread' ? `Solo le ripetute${p.walk ? ', con la camminata tra un blocco e l\'altro' : ''}: riscaldamento e defaticamento non contano. Sul tapis la distanza dell'orologio non è affidabile.` : 'Copia "Durata allenamento" e "Distanza" così come sono: comprendono riscaldamento e defaticamento.'}</div>
       </div></div>
       <div class="rsec"><span class="label">Caviglia a fine corsa</span><div class="aseg">${Object.entries(ANKLE).map(([k, a]) => `<button data-act="rf" data-k="ankleEnd" data-v="${k}" aria-pressed="${rd.ankleEnd === k}" style="${rd.ankleEnd === k ? 'border-color:' + a[1] : ''}">${ankleDot(k, 12)}${a[0]}</button>`).join('')}</div>
         <div class="xs sub" style="margin-top:6px">Domani mattina te lo richiedo con un tocco.</div></div>
@@ -1131,14 +1135,14 @@
     const k = RUN_PLAN.findIndex(p => p.id === rd.sess); const n = RUN_PLAN.slice(k + 1).find(p => !planDone(p.id));
     return n ? `Prossima seduta: ${n.id} · ${bigTxt(n)}${n.run > (RUN_PLAN[k] || {}).run ? ` (primo blocco da ${n.run}')` : ''}.` : 'Ultima seduta del programma: poi si passa ai 5 km!';
   }
-  function rdUpdateCalc() { const c = rdCalc(); const a = $('#rf-km'), b = $('#rf-pace'); if (a) a.textContent = kmTxt(c.km) + ' km'; if (b) b.textContent = c.pace + ' /km'; }
+  function rdUpdateCalc() { const c = rdCalc(); const a = $('#rf-km'), b = $('#rf-pace'), t = $('#rf-time'); if (a) a.textContent = kmTxt(c.km) + ' km'; if (b) b.textContent = c.pace + ' /km'; if (t) t.textContent = Math.floor(c.sec / 60) + ':' + String(c.sec % 60).padStart(2, '0'); }
   function saveRun() {
     const p = rdPlan(); const c = rdCalc();
     if (!rd.date) { toast('Manca il giorno'); return; }
     const e = { id: rd.id || ('r' + Date.now().toString(36)), ts: rd.ts || Date.now(), date: rd.date, sess: rd.sess, cont: rd.cont, status: rd.status, where: rd.where,
       time: c.sec || null, dist: c.km > 0 ? Math.round(c.km * 100) / 100 : null, hr: rd.hr || null, ankleEnd: rd.ankleEnd, ankleMorning: rd.ankleMorning || null, note: (rd.note || '').trim() };
     if (rd.status === 'stopped') { if (p.walk) e.doneReps = +rd.doneReps; else e.doneMin = +rd.doneMin; }
-    if (rd.where === 'tread') { e.vRun = rd.vRun; e.vWalk = p.walk ? rd.vWalk : null; e.incl = rd.incl; if (rd.blk) e.blk = rd.blk; }
+    if (rd.where === 'tread') { e.vRun = rd.vRun; e.vWalk = p.walk ? rd.vWalk : null; e.incl = rd.incl; if (rd.blk) e.blk = rd.blk.slice(0, rdBlocks()); }
     if (rd.src) e.src = rd.src;
     const i = S.run.log.findIndex(x => x.id === e.id);
     if (i >= 0) S.run.log[i] = e; else S.run.log.push(e);
