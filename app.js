@@ -4,13 +4,24 @@
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '1.7.2';
+  const VERSION = '2.0.0';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
+  // 2.0 stile "Strumento": colori dei giorni opachi (acciaio, salvia, ruggine, prugna, ocra)
+  const DAYCOL = { '#2F6BFF': '#4F7CAC', '#1F9D55': '#5E9C76', '#E0451F': '#C4683A', '#8B3FD9': '#8A5A9E', '#D9A400': '#C99A2E' };
+  const DAYNAME = { upper: '#4F7CAC', lower: '#5E9C76', push: '#C4683A', pull: '#8A5A9E', arms: '#C99A2E' };
   let S = load();
   bindData();
-  function bindData() { ensureGyms(S); P = S ? S.program : null; CAT = S ? S.catalog : null; }
+  function bindData() { ensureGyms(S); dayColors(S); P = S ? S.program : null; CAT = S ? S.catalog : null; }
+  function dayColors(st) {
+    if (!st || !st.program) return;
+    for (const wk of st.program.weeks || []) for (const d of wk.days || []) {
+      const c = String(d.color || '').toUpperCase();
+      if (DAYCOL[c]) d.color = DAYCOL[c];
+      else if (!Object.values(DAYCOL).includes(c)) { const n = DAYNAME[String(d.name || '').toLowerCase()]; if (n) d.color = n; }
+    }
+  }
   // palestre (1.7): lo storico fatto finora è della Green Theory; Andreas da dicembre 2026 va alla Quality
   function ensureGyms(st) {
     // 1.7.1: la Quality era stata creata con i dischi della Green Theory; se non sono stati cambiati, metti quelli veri
@@ -80,16 +91,21 @@
   const keyOf = (slot, sub) => (sub || slot.ex) + '|' + slot.range;
   const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const clockTxt = ms => { const t = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0'); };
+  const TINT = { '#4F7CAC': '#9DBBDB', '#5E9C76': '#9FCFB0', '#C4683A': '#E5A27F', '#8A5A9E': '#C9A3DA', '#C99A2E': '#E3C46F' };
+  const DEEP = { '#4F7CAC': '#3E6690', '#5E9C76': '#457A59', '#C4683A': '#A8552C', '#8A5A9E': '#74488A', '#C99A2E': '#8A6A1C' };
+  const deepOf = c => DEEP[String(c || '').toUpperCase()] || '#3A3F45';
+  const tintOf = c => TINT[String(c || '').toUpperCase()] || '#C9CCD0';
+  const onDay = c => String(c || '').toUpperCase() === '#C99A2E' ? '#111214' : '#FFFFFF';
   const restTxt = s => s >= 60 ? (s % 60 ? (s / 60).toString().replace('.', ',') : s / 60) + ' min' : s + ' s';
   const TECH = { drop: 'Due drop set (~25% ciascuno)', myo: 'Myo-reps', hold: 'Tenuta statica con carico (30 s)' };
   const ICON = {
-    check: '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="#5FD38D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    check: '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="#4CAF7A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3.5v17l15-8.5z"/></svg>',
     swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
-    info: '<svg viewBox="0 0 24 24" fill="none" stroke="#3DE0E6" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
-    pin: '<svg viewBox="0 0 24 24" fill="none" stroke="#FFC94D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 7 4 3H6l4-3z"/></svg>',
-    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="#A9B4C8" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="#8FB8CC" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+    pin: '<svg viewBox="0 0 24 24" fill="none" stroke="#E8C76A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 7 4 3H6l4-3z"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="#9BA1A6" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     stopwatch: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4M12 2v3"/></svg>',
     list: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
   };
@@ -200,7 +216,7 @@
     let x = 34; const H = 92, mid = H / 2; let parts = '';
     for (const p of pl.list) {
       const [col, h, w] = PLATE[p] || ['#8995AB', Math.max(26, Math.min(84, 26 + p * 3)), Math.max(8, Math.min(15, 6 + p / 2))];
-      parts += `<rect x="${x}" y="${mid - h / 2}" width="${w}" height="${h}" rx="3" fill="${col}" stroke="#0E1726" stroke-width="1.5"/>`;
+      parts += `<rect x="${x}" y="${mid - h / 2}" width="${w}" height="${h}" rx="3" fill="${col}" stroke="#121314" stroke-width="1.5"/>`;
       x += w + 2;
     }
     const end = Math.max(x + 22, 150);
@@ -465,8 +481,12 @@
     if (isAssisted(slot.ex)) return [];
     const n = parseInt(String(slot.warmup).split('-').pop(), 10) || 0;
     if (!n || !workW) return [];
-    const plan = { 1: [[0.6, 6]], 2: [[0.5, 8], [0.75, 4]], 3: [[0.4, 8], [0.6, 5], [0.8, 3]] }[Math.min(n, 3)];
-    return plan.map(([p, r]) => ({ w: roundToLadder(slot.ex, workW * p), r }));
+    // percentuali del programma (PDF, "Workout Breakdown")
+    const plan = { 1: [[0.6, 8]], 2: [[0.5, 8], [0.7, 5]], 3: [[0.45, 8], [0.65, 5], [0.85, 3]], 4: [[0.45, 8], [0.6, 5], [0.75, 4], [0.85, 3]] }[Math.min(n, 4)];
+    // se la scala dei pesi non ha niente di vicino (es. mai usati pesi leggeri), arrotonda a 2,5 kg
+    const lad = ladderFor(slot.ex), st = Math.max(stepOf(lad) * 1.5, 2.5);
+    const rw = w => { const x = roundToLadder(slot.ex, w); return Math.abs(x - w) <= st ? x : Math.max(2.5, Math.round(w / 2.5) * 2.5); };
+    return plan.map(([p, r]) => ({ w: rw(workW * p), r }));
   }
 
   // ---------- programma: prossimo allenamento ----------
@@ -616,7 +636,7 @@
       save(); render(); return;
     }
     const allDone = slotDoneCount(en) >= slot.sets;
-    if (allDone && slot.tech && !en.tech) en.tech = newTech(slot, en);
+    if (allDone && slot.tech && !en.tech) { en.tech = newTech(slot, en); s.rest = null; save(); render(); return; }
     startRest(slot.rest, si);
     save(); render();
   }
@@ -628,8 +648,34 @@
       const d2 = d1 ? roundDown(ex, d1 * 0.75) : null;
       return { type: 'drop', steps: [{ w: d1, r: Math.max(4, (last.r || 8) - 2), done: false }, { w: d2, r: Math.max(4, (last.r || 8) - 3), done: false }], done: false };
     }
-    if (slot.tech === 'myo') return { type: 'myo', mini: [], r: 4, done: false };
-    return { type: 'hold', endAt: null, done: false };
+    // myo-reps (programma): 5 s di pausa, poi 2 ripetizioni; si ripete finché non se ne completano più 2
+    if (slot.tech === 'myo') return { type: 'myo', v: 2, w: last.w ?? null, r: 2, mini: [], endAt: Date.now() + 5000, done: false };
+    // tenuta statica (programma): 30 s nella posizione più bassa, polpacci in allungamento sotto carico
+    return { type: 'hold', w: last.w ?? null, sec: 30, endAt: null, held: null, done: false };
+  }
+  function finishTech(s, si, skipped) {
+    const en = ensureEntry(s, si); const slot = dayOf(s.week, s.day).slots[si];
+    en.tech.done = true; en.tech.endAt = null; if (skipped) en.tech.skipped = true;
+    startRest(slot.rest, si); unlockAudio();
+  }
+  // conto alla rovescia delle tecniche (pausa dei myo-reps, tenuta statica)
+  let techIv = null;
+  function ensureTechTick() {
+    if (techIv) return;
+    techIv = setInterval(() => {
+      const s = activeSession(); const t = s && s.entries[s.cur] && s.entries[s.cur].tech;
+      if (!t || t.done || !t.endAt) { clearInterval(techIv); techIv = null; return; }
+      const left = (t.endAt - Date.now()) / 1000;
+      const el = $('#tech-time'); if (el) el.textContent = Math.max(0, Math.ceil(left));
+      const rg = $('#tech-ring'); if (rg) rg.setAttribute('stroke-dasharray', `${Math.max(0, 302 * left / (t.type === 'myo' ? 5 : (t.sec || 30)))} 302`);
+      if (t.type === 'hold' && left <= 10 && left > 9.7) alertWarn();
+      if (left <= 0) {
+        clearInterval(techIv); techIv = null;
+        if (t.type === 'myo') { t.endAt = null; alertWarn(); }
+        else { t.held = t.sec; alertEnd(); }
+        save(); render();
+      }
+    }, 200);
   }
   function roundDown(ex, w) {
     const lad = ladderFor(ex).filter(x => x <= w + 0.001);
@@ -657,6 +703,8 @@
     if (t) t.textContent = mmss(left);
     if (f) f.style.width = Math.max(0, Math.min(100, 100 * left / s.rest.total)) + '%';
     const lr = $('#live-rest'); if (lr) lr.textContent = mmss(left);
+    const rb = $('#rest-big'); if (rb) rb.textContent = mmss(left);
+    const rr = $('#rest-ring'); if (rr) rr.setAttribute('stroke-dasharray', `${Math.max(0, 339 * left / s.rest.total)} 339`);
     if (left <= 10 && left > 0 && !warned) { warned = true; alertWarn(); }
     if (left <= 0) endRest(true);
   }
@@ -759,7 +807,7 @@
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
     if (actLabel) {
       const b = document.createElement('button'); b.textContent = actLabel;
-      b.style.cssText = 'margin-left:12px;font-weight:800;color:#2F6BFF;text-decoration:underline;min-height:32px';
+      b.style.cssText = 'margin-left:12px;font-weight:800;color:#4F7CAC;text-decoration:underline;min-height:32px';
       b.addEventListener('click', ev => { ev.stopPropagation(); t.remove(); fn(); });
       t.appendChild(b); t.style.pointerEvents = 'auto';
     }
@@ -812,7 +860,7 @@
     const left = s.rest ? (s.rest.endAt - Date.now()) / 1000 : null;
     return `<button class="livebar" data-act="resume" style="--c:${day.color}" aria-label="Torna all'allenamento in corso">
       <span class="dot" style="background:${day.color}"></span><span class="grow" style="text-align:left"><b>${esc(day.name)}</b> in corso · <span id="live-clock" class="num">${clockTxt(Date.now() - s.startedAt)}</span></span>
-      ${s.rest ? `<span class="pill" style="background:#23365A">Recupero <span id="live-rest" class="num" style="font-size:17px">${mmss(left)}</span></span>` : ''}<span style="font-size:20px">›</span></button>`;
+      ${s.rest ? `<span class="pill" style="background:#2F3337">Recupero <span id="live-rest" class="num" style="font-size:17px">${mmss(left)}</span></span>` : ''}<span style="font-size:20px">›</span></button>`;
   }
   function scrollChip() {
     const c = $('.chip.now'); if (c) c.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -847,7 +895,7 @@
     let h = `<div class="page"><div class="sub small" style="font-weight:600;padding-left:4px">${esc(today)}</div><h1 class="cond page-title" style="margin-top:2px">Oggi</h1>`;
     h += `<div class="section" style="margin-top:4px"><span class="label">Settimana ${wk} del programma</span><div class="tiles">
       <div class="tile"><span class="xs sub" style="font-weight:600">Palestra</span><span class="num big" style="font-weight:800">${st.done}/${st.total}</span>
-      <div style="display:grid;grid-template-columns:repeat(${st.total},minmax(0,1fr));gap:3px;margin-top:4px">${P.weeks[wk - 1].days.map((d, di) => d.rest ? '' : `<span style="height:5px;border-radius:3px;${sessionFor(wk, di) ? 'background:' + d.color : 'border:1px dashed #5A6A86'}"></span>`).join('')}</div></div>
+      <div style="display:grid;grid-template-columns:repeat(${st.total},minmax(0,1fr));gap:3px;margin-top:4px">${P.weeks[wk - 1].days.map((d, di) => d.rest ? '' : `<span style="height:5px;border-radius:3px;${sessionFor(wk, di) ? 'background:' + d.color : 'border:1px dashed #4A4F55'}"></span>`).join('')}</div></div>
       <div class="tile"><span class="xs sub" style="font-weight:600">Serie fatte</span><span class="num big" style="font-weight:800">${st.sets}</span><span class="xs sub">questa settimana</span></div>
       <div class="tile"><span class="xs sub" style="font-weight:600">Record</span><span class="num big" style="font-weight:800;color:var(--gold)">${st.records}</span><span class="xs sub">battuti</span></div>
     </div></div>`;
@@ -857,7 +905,7 @@
       const day = dayOf(target.w, target.d);
       const exs = [...new Set(day.slots.map(x => exName(x.ex)))];
       h += `<div style="border-radius:22px;overflow:hidden;background:var(--card)">
-        <div style="background:${day.color};padding:14px 16px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px">
+        <div style="background:${day.color};color:${onDay(day.color)};padding:14px 16px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px">
           <div><div class="xs" style="font-weight:700">PALESTRA · SETT. ${target.w}${P.weeks[target.w - 1].deload ? ' · SCARICO' : ''}</div><div class="cond" style="font-size:34px;margin-top:2px">${esc(day.name)}</div></div>
           <div class="small" style="font-weight:600;text-align:right">${exs.length} esercizi<br>~${estMinutes(day)} min</div></div>
         <div style="padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px">
@@ -1038,7 +1086,7 @@
       <div class="wbars" role="img" aria-label="Kg sollevati per settimana">${P.weeks.map(wk => {
         const v = st.vol[wk.week] || 0;
         if (!v) return `<div class="wb"><div class="bar ${wk.deload ? 'deload' : 'empty'}" style="height:24px"></div></div>`;
-        return `<div class="wb"><span class="v">${tons(v)}</span><div class="bar" style="height:${Math.max(8, Math.round(110 * v / maxV))}px;background:${wk.week === st.cur ? '#fff' : 'var(--day-blue,#2F6BFF)'}"></div></div>`;
+        return `<div class="wb"><span class="v">${tons(v)}</span><div class="bar" style="height:${Math.max(8, Math.round(110 * v / maxV))}px;background:${wk.week === st.cur ? '#fff' : 'var(--day-blue,#4F7CAC)'}"></div></div>`;
       }).join('')}</div>
       <div class="wbars xs sub" style="height:auto">${P.weeks.map(wk => `<span style="text-align:center;${wk.week === st.cur ? 'color:#fff;font-weight:800' : ''}">${wk.deload ? 'S' : wk.week}</span>`).join('')}</div>
       <div class="row small" style="border-top:1px solid var(--line);padding-top:10px;color:var(--soft)"><span class="grow">Settimana ${st.cur}: ${st.sets[st.cur] || 0} serie</span>${st.cmp ? `<span style="font-weight:700;color:${st.cmp.pct >= 0 ? 'var(--green)' : '#FF8A8A'}">${st.cmp.pct >= 0 ? '▲ +' : '▼ '}${st.cmp.pct}% sett. ${st.cmp.w} vs ${st.cmp.w - 1}</span>` : ''}</div></div>`;
@@ -1050,7 +1098,7 @@
       h += `<div class="watch ${w.down ? 'down' : ''}"><div class="row" style="justify-content:space-between;gap:8px"><span style="font-weight:700">${esc(exName(ex))} <span class="xs sub">${esc(w.sl.range)}</span></span>
         <span class="pill" style="${w.down ? 'background:#B03A3A;color:#fff' : 'background:var(--gold);color:var(--bg)'};font-size:12px;font-weight:800">${w.down ? 'IN CALO' : 'FERMO DA ' + (w.stall + 1) + ' VOLTE'}</span></div>
         <span class="num" style="font-size:18px;color:var(--soft)">${last3}</span>
-        <span class="small" style="color:#E6EBF4;line-height:1.4">${esc(watchAdvice(w))}</span>
+        <span class="small" style="color:#E4E4E0;line-height:1.4">${esc(watchAdvice(w))}</span>
         <button class="xs" data-act="resetbase" data-v="${esc(w.k)}" style="align-self:flex-start;color:var(--sub);text-decoration:underline;min-height:32px">Ho cambiato attrezzo o variante: riparti da qui</button></div>`;
     }
     return h + `</div><div class="section"><button class="btn ghost" data-act="progtab" data-v="ex">Tutti gli esercizi e i record ›</button></div>`;
@@ -1075,7 +1123,7 @@
     const mn = Math.min(...pts), mx = Math.max(...pts);
     const xy = pts.map((v, i) => [pad + (pts.length === 1 ? (W - 2 * pad) / 2 : i * (W - 2 * pad) / (pts.length - 1)), H - pad - (mx === mn ? (H - 2 * pad) / 2 : (v - mn) / (mx - mn) * (H - 2 * pad))]);
     let h = `<h3 class="cond" style="font-size:28px">${esc(exName(ex))}</h3><div class="small sub" style="margin:-6px 0 10px">${esc(range)} rip · forza stimata nel tempo</div>
-      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento della forza stimata"><polyline points="${xy.map(p => p.join(',')).join(' ')}" fill="none" stroke="#3DE0E6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${xy.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#fff"/>`).join('')}</svg>
+      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento della forza stimata"><polyline points="${xy.map(p => p.join(',')).join(' ')}" fill="none" stroke="#8FB8CC" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${xy.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#fff"/>`).join('')}</svg>
       <div style="display:flex;flex-direction:column;gap:6px;margin-top:12px">`;
     for (const p of [...list].reverse()) {
       h += `<div class="row small" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span class="sub">Sett. ${p.s.week}${p.s.endedAt ? ' · ' + new Date(p.s.endedAt).toLocaleDateString('it-IT') : ''}</span><span class="num" style="font-size:18px">${p.sets.map(x => wtx(p.ex, x.w) + '×' + x.r).join(' · ')}</span></div>`;
@@ -1131,6 +1179,9 @@
   function renderWorkout(s) {
     const day = dayOf(s.week, s.day);
     document.documentElement.style.setProperty('--day', day.color);
+    document.documentElement.style.setProperty('--dayOn', onDay(day.color));
+    document.documentElement.style.setProperty('--dayTint', tintOf(day.color));
+    document.documentElement.style.setProperty('--dayDeep', deepOf(day.color));
     const si = s.cur;
     const slot = day.slots[si];
     const en = ensureEntry(s, si);
@@ -1144,6 +1195,7 @@
         const lbl = (sl.group ? sl.group + ' ' : (k + 1) + ' · ') + shortName(exName((s.entries[x] && s.entries[x].sub) || sl.ex)) + (sl.hi !== day.slots.find(y => y.ex === sl.ex).hi ? ' ' + sl.range : '');
         return `<button class="chip ${st}" data-act="slot" data-v="${x}" ${x === si ? 'aria-current="step"' : ''}>${st === 'done' ? ICON.check.replace('class="check"', '') : ''}${esc(lbl)}</button>`;
       }).join('')}</nav></header><main class="wo-body">`;
+    if (s.rest) h += renderRestCard(s, day);
 
     // intestazione esercizio
     h += `<div class="row" style="align-items:flex-start;justify-content:space-between">
@@ -1155,7 +1207,7 @@
         <button class="iconbtn" aria-label="Altre opzioni" data-act="exmenu">${ICON.more}</button></div></div>`;
     if (en.sub) h += `<div class="tag" style="margin-top:8px">Sostituisce ${esc(exName(slot.ex))}</div>`;
     if (slot.group) h += renderSSGuide(s, day, si);
-    if (slot.tech) h += `<div class="tag" style="margin-top:8px;background:#2A1F45;color:#D9C8FF">Ultima serie: ${TECH[slot.tech]}</div>`;
+    if (slot.tech) h += `<div class="tag" style="margin-top:8px;background:#24272A;color:#D8D6D0">Ultima serie: ${TECH[slot.tech]}</div>`;
 
     // note
     const cat = CAT[ex] || {};
@@ -1208,6 +1260,7 @@
       }
     });
     h += `</div>`;
+    if (nowIdx !== -1) h += renderTrend(ex, list, nowIdx, en.sets[nowIdx]);
 
     // tecnica speciale / esercizio completato
     if (nowIdx === -1) {
@@ -1225,6 +1278,37 @@
       h += `<div class="restbar idle"><div class="in"><button data-act="list">${ICON.list}&nbsp; Esercizi</button><button data-act="restart" aria-label="Avvia il recupero">${ICON.stopwatch}&nbsp; Recupero</button><button data-act="sessnote">Nota</button></div></div>`;
     }
     return h;
+  }
+  // 2.0: recupero in grande, nel colore del giorno, con la serie che viene dopo
+  function renderRestCard(s, day) {
+    const left = Math.max(0, (s.rest.endAt - Date.now()) / 1000);
+    const si = s.cur; const slot = day.slots[si]; const en = ensureEntry(s, si); const ex = en.sub || slot.ex;
+    const i = en.sets.findIndex(x => !x.done);
+    let next;
+    if (i !== -1) { const x = en.sets[i]; next = `<span class="xs">POI · ${esc(shortName(exName(ex)).toUpperCase())} · SERIE ${i + 1} DI ${en.sets.length}</span><span class="num nx">${wtx(ex, x.w)}${x.w && !isAssisted(ex) ? '<small> kg</small>' : ''} × ${x.r ?? '–'}</span>`; }
+    else if (en.tech && !en.tech.done) next = `<span class="xs">POI</span><span class="nx2">${TECH[en.tech.type]}</span>`;
+    else { const n = nextIncomplete(s, si); next = n != null ? `<span class="xs">POI · ${S.settings.autoAdvance ? 'SI PASSA DA SOLI A' : 'PROSSIMO'}</span><span class="nx2">${esc(exName((s.entries[n] && s.entries[n].sub) || day.slots[n].ex))}</span>` : `<span class="xs">POI</span><span class="nx2">Fine allenamento</span>`; }
+    return `<section class="restcard" aria-label="Recupero"><div class="rc-top"><div class="tring big"><svg width="132" height="132" viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="54" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="11"/><circle id="rest-ring" cx="66" cy="66" r="54" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-dasharray="${Math.max(0, 339 * left / s.rest.total)} 339" transform="rotate(-90 66 66)"/></svg><div class="in"><span class="num" id="rest-big">${mmss(left)}</span><span class="xs">su ${mmss(s.rest.total)}</span></div></div>
+      <div class="rc-btns"><span class="xs" style="font-weight:800;letter-spacing:.1em">RECUPERO</span><button data-act="rest" data-v="15">+15 s</button><div class="row" style="gap:8px"><button data-act="rest" data-v="-15">−15</button><button data-act="skiprest">Salta</button></div></div></div>
+      <div class="rc-next">${next}</div></section>`;
+  }
+  // 2.0: grafico "Ultime 6 volte" della stessa serie (forza stimata), con l'obiettivo di oggi tratteggiato
+  function renderTrend(ex, list, i, x) {
+    const hist = list.slice(-5).map(p => { const y = p.sets[i] || p.sets[p.sets.length - 1]; return { w: y.w, r: y.r, ex: p.ex }; }).filter(y => y.r != null);
+    if (!hist.length) return '';
+    const vals = hist.map(y => e1x(y.ex, y.w, y.r)); const today = x && x.r != null ? e1x(ex, x.w, x.r) : null;
+    const all = today != null ? [...vals, today] : vals;
+    const mn = Math.min(...all), mx = Math.max(...all), span = Math.max(mx - mn, 1);
+    const W = 330, H = 78, n = hist.length + (today != null ? 1 : 0);
+    const px = k => n === 1 ? W / 2 : 14 + k * (W - 28) / (n - 1), py = v => H - 12 - (v - mn) / span * (H - 26);
+    const pts = vals.map((v, k) => `${px(k).toFixed(1)},${py(v).toFixed(1)}`).join(' ');
+    const ch = vals.length > 1 ? (vals[vals.length - 1] / vals[0] - 1) * 100 : 0;
+    const tr = vals.length < 2 ? ['', 'var(--sub)'] : ch > 2 ? ['in crescita', 'var(--green)'] : ch < -2 ? ['in calo', '#E5484D'] : ['stabile', 'var(--sub)'];
+    const lk = vals.length - 1;
+    const dash = today != null ? `<line x1="${px(lk)}" y1="${py(vals[lk])}" x2="${px(lk + 1)}" y2="${py(today)}" stroke="var(--dayTint)" stroke-width="3" stroke-dasharray="5 5" stroke-linecap="round"/><circle cx="${px(lk + 1)}" cy="${py(today)}" r="7" fill="var(--bg)" stroke="var(--text)" stroke-width="3"/>` : '';
+    return `<div class="trend"><div class="row" style="justify-content:space-between"><span class="label">Ultime ${hist.length === 1 ? 'volta' : hist.length + ' volte'} · serie ${i + 1}</span><span style="font-weight:700;font-size:14px;color:${tr[1]}">${tr[0]}</span></div>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Andamento della serie ${i + 1} ${tr[0]}" style="display:block;margin:6px 0 2px">${vals.length > 1 ? `<polyline points="${pts}" fill="none" stroke="var(--dayTint)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}${dash}${vals.map((v, k) => `<circle cx="${px(k)}" cy="${py(v)}" r="3.5" fill="var(--dayTint)"/>`).join('')}</svg>
+      <div style="display:grid;grid-template-columns:repeat(${n},minmax(0,1fr));text-align:center;font-size:13px;color:var(--sub)">${hist.map(y => `<span>${wtx(y.ex, y.w)}×${y.r}</span>`).join('')}${today != null ? `<span style="color:var(--text);font-weight:800">oggi?<br><span style="font-weight:600;font-size:12px">${wtx(ex, x.w)}×${x.r}</span></span>` : ''}</div></div>`;
   }
   function videoUrl(slot, en) {
     let url = (CAT[slot.ex] || {}).video;
@@ -1283,47 +1367,102 @@
         <div class="stepper"><button class="pm" data-act="r" data-v="-1" data-i="${i}" data-s="${side || ''}" aria-label="Diminuisci ripetizioni">−</button><button class="val" data-act="rtype" data-i="${i}" data-s="${side || ''}" aria-label="Scrivi le ripetizioni"><span class="num">${rv ?? '–'}</span><span class="u">RIP</span></button><button class="pm" data-act="r" data-v="1" data-i="${i}" data-s="${side || ''}" aria-label="Aumenta ripetizioni">+</button></div></div>`;
     };
     const rirSel = x.rir ?? null;
+    // 2.0: numero da fare in grande, poi RIR / range / recupero e la frase del "coach"
+    const plist = perfs(keyOf(slot, en.sub)); const lp = plist[plist.length - 1];
+    const ls = lp ? (lp.sets[i] || lp.sets[lp.sets.length - 1]) : null; const bs = bestAt(plist, i);
+    const unit = isAssisted(ex) ? (x.w ? 'kg aiuto' : '') : (x.w ? 'kg' : '');
+    const big = uni
+      ? `<div class="bigt two"><span><em>S</em><span class="num">${wtx(ex, x.wL ?? x.w)}×${x.rL ?? x.r ?? '–'}</span></span><span><em>D</em><span class="num">${wtx(ex, x.wR ?? x.w)}×${x.rR ?? x.r ?? '–'}</span></span></div>`
+      : `<div class="bigt"><span class="num">${wtx(ex, x.w)}</span>${unit ? `<span class="u">${unit}</span>` : ''}<span class="x">×</span><span class="num">${x.r ?? '–'}</span></div>`;
+    const refTxt = [ls ? 'Ultima ' + wtx(ex, ls.w) + ' × ' + ls.r : '', bs ? 'record ' + wtx(ex, bs.w) + ' × ' + bs.r : ''].filter(Boolean).join(' · ');
     return `<div class="setcard"><div class="row" style="justify-content:space-between"><span style="font-weight:700">Serie ${i + 1}${slot.sets > 1 ? ' di ' + slot.sets : ''}</span>${badge}</div>
-      ${g.why ? `<div class="why">${esc(g.why)}</div>` : ''}
+      ${big}
+      <div class="stats3"><div><span class="num" style="color:var(--dayDeep)">RIR ${target ?? '–'}</span><span>target</span></div><div><span class="num">${esc(slot.range)}</span><span>range</span></div><div><span class="num">${slot.rest ? mmss(slot.rest) : 'super'}</span><span>recupero</span></div></div>
+      ${g.why || refTxt ? `<div class="coach">${g.why ? esc(g.why) : ''}${refTxt ? `<div class="ref2">${esc(refTxt)}</div>` : ''}</div>` : ''}
       ${g.alt && !uni ? (() => { const sg = suggest(slot, i, en.sub); const rec = { w: sg.w, r: sg.r }; const isRec = x.w === rec.w; const isAlt = x.w === g.alt.w;
         return `<div class="choice"><button class="${isRec ? 'on' : ''}" data-act="pickopt" data-i="${i}" data-w="${rec.w}" data-r="${rec.r}"><span class="k">★ CONSIGLIATO</span><span class="num">${fmt(rec.w)} kg × ${rec.r}</span></button><button class="${isAlt ? 'on' : ''}" data-act="pickopt" data-i="${i}" data-w="${g.alt.w}" data-r="${g.alt.r}"><span class="k">${esc(g.alt.lbl.toUpperCase())}</span><span class="num">${fmt(g.alt.w)} kg × ${g.alt.r}</span></button></div>`; })() : ''}
       ${uni ? stepper('L') + renderPlates(ex, x, i > 0 ? en.sets[i - 1] : null, 'L') + stepper('R') + renderPlates(ex, x, i > 0 ? en.sets[i - 1] : null, 'R') : stepper('') + renderPlates(ex, x, i > 0 ? en.sets[i - 1] : null)}
       <div class="rir"><span>RIR</span>${[0, 1, 2, 3].map(v => `<button class="${target === v ? 'target' : ''} ${rirSel === v ? 'sel' : ''}" data-act="rir" data-i="${i}" data-v="${v}" aria-pressed="${rirSel === v}">${v === 3 ? '3+' : v}</button>`).join('')}</div>
       <button class="btn dark" data-act="done" data-i="${i}">Fatto${rirSel == null && target != null ? ' · RIR ' + target : ''}</button></div>`;
   }
+  // spiegazione delle tecniche, dal PDF del programma (pagina "Workout Breakdown")
+  const TECH_HOW = {
+    drop: 'Arrivato a cedimento nell\'ultima serie, togli circa il 25% del peso e vai subito di nuovo a cedimento. Poi togli ancora circa il 25% e ripeti: 3 serie di fila, senza pausa.',
+    myo: 'Dopo il cedimento nell\'ultima serie riposa 5 secondi e prova 2 ripetizioni. Ripeti il giro (5 secondi → 2 ripetizioni) finché non riesci più a farne 2 con il movimento completo. Di solito sono 1-3 giri.',
+    hold: 'Dopo il cedimento nell\'ultima serie resta nella posizione più bassa, con i polpacci in allungamento sotto carico, per 30 secondi.',
+  };
+  function howBox(type) {
+    return `<div class="howto"><div class="t">COME SI FA · DAL PROGRAMMA</div><div class="b">${esc(TECH_HOW[type])}</div></div>`;
+  }
+  function techRing(left, total, big, small) {
+    return `<div class="tring"><svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="10"/><circle id="tech-ring" cx="60" cy="60" r="48" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-dasharray="${Math.max(0, 302 * left / total)} 302" transform="rotate(-90 60 60)"/></svg><div class="in"><span class="num" id="tech-time">${big}</span><span class="xs">${small}</span></div></div>`;
+  }
+  // stepper per peso/ripetizioni/secondi delle tecniche: sempre modificabili (richiesta di Andreas)
+  function tStep(act, k, val, unit, typeAct) {
+    return `<div class="stepper"><button class="pm" data-act="${act}" data-k="${k}" data-v="-1" aria-label="Diminuisci ${unit}">−</button><button class="val" data-act="${typeAct}" data-k="${k}" aria-label="Scrivi ${unit}"><span class="num">${val}</span><span class="u">${unit.toUpperCase()}</span></button><button class="pm" data-act="${act}" data-k="${k}" data-v="1" aria-label="Aumenta ${unit}">+</button></div>`;
+  }
   function renderTech(t, ex) {
     if (t.type === 'drop') {
-      return `<div class="techcard"><div style="font-weight:700">Drop set: togli ~25% e continua subito</div>${t.steps.map((st, k) => st.done
-        ? `<div class="setrow done" style="background:rgba(0,0,0,.2)"><span class="lbl">Drop ${k + 1}</span><span class="num">${wtxt(st.w)} × ${st.r}</span>${ICON.check}</div>`
-        : `<div class="setcard"><span style="font-weight:700">Drop ${k + 1}</span><div class="steppers">
-            <div class="stepper"><button class="pm" data-act="tw" data-k="${k}" data-v="-1" aria-label="Diminuisci carico">−</button><div class="val"><span class="num">${wtxt(st.w)}</span><span class="u">KG</span></div><button class="pm" data-act="tw" data-k="${k}" data-v="1" aria-label="Aumenta carico">+</button></div>
-            <div class="stepper"><button class="pm" data-act="tr" data-k="${k}" data-v="-1" aria-label="Diminuisci ripetizioni">−</button><div class="val"><span class="num">${st.r}</span><span class="u">RIP</span></div><button class="pm" data-act="tr" data-k="${k}" data-v="1" aria-label="Aumenta ripetizioni">+</button></div></div>
-            <button class="btn dark" data-act="tdone" data-k="${k}">Fatto drop ${k + 1}</button></div>`).join('')}
+      const cur = t.steps.findIndex(x => !x.done);
+      return `<div class="techcard"><div class="techhead"><span class="cond">Drop set</span><span class="xs">togli ~25% e continua subito</span></div>${howBox('drop')}${t.steps.map((st, k) => st.done
+        ? `<button class="setrow done" data-act="treopen" data-k="${k}"><span class="lbl">Calo ${k + 1}</span><span class="num">${wtx(ex, st.w)} × ${st.r}</span>${ICON.check}</button>`
+        : k === cur ? `<div class="setcard"><div class="row" style="justify-content:space-between"><span style="font-weight:700">Calo ${k + 1} di ${t.steps.length}</span><span class="xs" style="color:var(--paperMuted)">a cedimento</span></div>
+            <div class="bigt"><span class="num">${wtx(ex, st.w)}</span><span class="u">kg</span><span class="x">×</span><span class="num">${st.r}</span></div>
+            <div class="steppers">${tStep('tw', k, wtx(ex, st.w), 'kg', 'twtype')}${tStep('tr', k, st.r, 'rip', 'trtype')}</div>
+            <button class="btn dark" data-act="tdone" data-k="${k}">Fatto calo ${k + 1}</button></div>`
+        : `<div class="setrow todo"><span class="lbl">Calo ${k + 1}</span><span class="num">${wtx(ex, st.w)} × ${st.r}</span></div>`).join('')}
         <button class="btn ghost" data-act="tskip">Salta la tecnica</button></div>`;
     }
     if (t.type === 'myo') {
-      return `<div class="techcard"><div style="font-weight:700">Myo-reps: riposa 3-5 respiri, poi mini-serie da poche ripetizioni</div>
-        ${t.mini.length ? `<div class="num" style="font-size:20px">${t.mini.map((r, k) => 'Mini ' + (k + 1) + ': ' + r).join(' · ')}</div>` : ''}
-        <div class="setcard"><div class="stepper"><button class="pm" data-act="mr" data-v="-1" aria-label="Diminuisci ripetizioni">−</button><div class="val"><span class="num">${t.r}</span><span class="u">RIP MINI-SERIE ${t.mini.length + 1}</span></div><button class="pm" data-act="mr" data-v="1" aria-label="Aumenta ripetizioni">+</button></div>
-        <button class="btn dark" data-act="madd">Aggiungi mini-serie</button></div>
-        <button class="btn" data-act="tend">Fine myo-reps</button></div>`;
+      if (!t.v) { t.v = 2; t.r = 2; t.endAt = null; }
+      const resting = t.endAt && t.endAt > Date.now();
+      if (resting) ensureTechTick();
+      const left = resting ? (t.endAt - Date.now()) / 1000 : 0;
+      const rounds = t.mini.length ? `<div class="myo-rounds">${t.mini.map((r, k) => `<span class="${r >= t.r ? 'ok' : ''}">Giro ${k + 1} · ${r}</span>`).join('')}</div>` : '';
+      const fails = []; for (let k = t.r - 1; k >= 0; k--) fails.push(`<button class="ghostp" data-act="mfin" data-v="${k}">${k} · fine</button>`);
+      return `<div class="techcard"><div class="techhead"><span class="cond">Myo-reps</span><span class="xs">${t.mini.length ? 'giro ' + (t.mini.length + 1) : 'subito dopo l\'ultima serie'}</span></div>${howBox('myo')}${rounds}
+        <div class="setcard">${resting
+          ? `<div class="row" style="gap:14px;color:var(--ink)">${techRing(left, 5, Math.ceil(left), 'secondi')}<div class="grow"><div style="font-weight:800;font-size:18px">Pausa 5 secondi</div><div class="small" style="color:var(--paperMuted)">Poi prova ${t.r} ripetizioni${t.w ? ' con ' + wtx(ex, t.w) + ' kg' : ''}</div><button class="ghostp" style="margin-top:8px;width:100%" data-act="mgo">Vado subito</button></div></div>`
+          : `<div class="row" style="justify-content:space-between"><span style="font-weight:700">Ora: prova ${t.r} ripetizioni</span><span class="xs" style="color:var(--paperMuted)">movimento completo</span></div>
+            <div class="bigt"><span class="num">${wtx(ex, t.w)}</span><span class="u">kg</span><span class="x">×</span><span class="num">${t.r}</span></div>
+            <button class="btn dark" data-act="mok">${t.r} ✓ · altro giro</button>
+            <div class="row" style="gap:8px">${fails.join('')}</div>`}
+          <div class="steppers">${tStep('tmw', 0, wtx(ex, t.w), 'kg', 'tmwtype')}${tStep('mr', 0, t.r, 'rip per giro', 'mrtype')}</div></div>
+        <button class="btn ghost" data-act="tend">Fine myo-reps</button></div>`;
     }
-    const left = t.endAt ? Math.max(0, Math.ceil((t.endAt - Date.now()) / 1000)) : 30;
-    return `<div class="techcard"><div style="font-weight:700">Tenuta statica: resta fermo nel punto indicato per 30 s</div>
-      <div class="num" style="font-size:56px;text-align:center" id="hold-time">${left}</div>
-      ${t.endAt ? '' : '<button class="btn dark" style="background:#fff;color:var(--bg)" data-act="hstart">Avvia 30 secondi</button>'}
-      <button class="btn ghost" data-act="tend">${t.endAt ? 'Fatto' : 'Salta la tecnica'}</button></div>`;
+    // tenuta statica
+    const running = t.endAt && t.held == null;
+    if (running) ensureTechTick();
+    const left = running ? Math.max(0, (t.endAt - Date.now()) / 1000) : (t.held != null ? 0 : t.sec);
+    return `<div class="techcard"><div class="techhead"><span class="cond">Tenuta statica</span><span class="xs">${t.sec} secondi in basso</span></div>${howBox('hold')}
+      <div class="setcard">${running
+        ? `<div class="row" style="gap:14px;color:var(--ink)">${techRing(left, t.sec, Math.ceil(left), 'secondi')}<div class="grow"><div style="font-weight:800;font-size:18px">Tieni giù</div><div class="small" style="color:var(--paperMuted)">Talloni bassi, polpacci in allungamento</div><button class="ghostp" style="margin-top:8px;width:100%" data-act="hlet">Mollato adesso</button></div></div>`
+        : t.held != null
+          ? `<div class="bigt"><span class="num">${t.held}</span><span class="u">secondi tenuti</span></div><button class="btn dark" data-act="tend">Fatto</button><button class="ghostp" data-act="hreset">Rifai il conto</button>`
+          : `<div class="bigt"><span class="num">${t.sec}</span><span class="u">secondi</span></div>
+            <div class="steppers">${tStep('thw', 0, wtx(ex, t.w), 'kg', 'thwtype')}${tStep('hs', 0, t.sec, 'secondi', 'hstype')}</div>
+            <button class="btn dark" data-act="hstart">Avvia ${t.sec} secondi</button>`}</div>
+      <button class="btn ghost" data-act="tskip">Salta la tecnica</button></div>`;
   }
   function renderDoneCard(s, si, best) {
     const day = dayOf(s.week, s.day);
     const en = s.entries[si];
     const nxt = nextIncomplete(s, si);
     const rec = en.recordNew;
-    let h = `<div class="donecard"><div class="row"><span style="width:36px;height:36px;border-radius:18px;background:var(--green);display:flex;align-items:center;justify-content:center">${ICON.check.replace('#5FD38D', '#0E1726')}</span>
+    let h = `<div class="donecard"><div class="row"><span style="width:36px;height:36px;border-radius:18px;background:var(--green);display:flex;align-items:center;justify-content:center">${ICON.check.replace('#4CAF7A', '#121314')}</span>
       <div><div style="font-weight:700;font-size:17px">Esercizio completato</div>${rec ? `<div class="small" style="color:#B8E8C8">Nuovo record: ${(rec.txt || wtxt(rec.w))} × ${rec.r}</div>` : ''}</div></div>`;
+    // 2.0: serie per serie, oggi contro l'ultima volta
+    { const slot = day.slots[si]; const ex = en.sub || slot.ex; const lp = perfs(keyOf(slot, en.sub)).slice(-1)[0];
+      const done = en.sets.filter(x => x.done);
+      if (done.length) {
+        const diff = (x, l) => { if (!l) return ['', 'var(--sub)']; if (x.w !== l.w && x.w != null && l.w != null) { const d = isAssisted(ex) ? l.w - x.w : x.w - l.w; return [(d > 0 ? '+' : '−') + fmt(Math.abs(x.w - l.w)) + ' kg', d > 0 ? 'var(--green)' : '#E5484D']; } const d = x.r - l.r; return d === 0 ? ['=', 'var(--sub)'] : [(d > 0 ? '+' : '−') + Math.abs(d) + ' rip', d > 0 ? 'var(--green)' : '#E5484D']; };
+        h += `<div class="dtable"><div class="dh"><span>Serie</span><span>Oggi</span><span>Ultima</span><span style="text-align:right">Diff.</span></div>${done.map((x, k) => { const l = lp ? (lp.sets[k] || null) : null; const d = diff(x, l);
+          return `<div class="dr"><span>${k + 1}</span><span class="num">${wtx(ex, x.w)} × ${x.r}</span><span class="num" style="color:var(--sub)">${l ? wtx(ex, l.w) + ' × ' + l.r : '–'}</span><span style="text-align:right;font-weight:800;color:${d[1]}">${d[0]}</span></div>`; }).join('')}</div>`;
+        const t = en.tech; if (t && t.done && !t.skipped) h += `<div class="small" style="color:#B8E8C8">${t.type === 'drop' ? 'Drop set: ' + t.steps.filter(x => x.done).map(x => wtx(ex, x.w) + '×' + x.r).join(' → ') : t.type === 'myo' ? 'Myo-reps: ' + (t.mini.length ? t.mini.join(' + ') + ' rip' : 'nessun giro') : 'Tenuta statica: ' + (t.held ?? t.sec) + ' s'}</div>`;
+      } }
     if (nxt != null) {
       const auto = s.rest && S.settings.autoAdvance ? 'AVANTI A FINE RECUPERO · O TOCCA ORA' : 'PROSSIMO';
-      h += `<button class="next-btn" data-act="slot" data-v="${nxt}"><span><span class="xs" style="font-weight:700;color:#4A5568">${auto}</span><br><span style="font-weight:700;font-size:16px">${esc(exName((s.entries[nxt] && s.entries[nxt].sub) || day.slots[nxt].ex))}</span></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`;
+      h += `<button class="next-btn" data-act="slot" data-v="${nxt}"><span><span class="xs" style="font-weight:700;color:#5B6066">${auto}</span><br><span style="font-weight:700;font-size:16px">${esc(exName((s.entries[nxt] && s.entries[nxt].sub) || day.slots[nxt].ex))}</span></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`;
     } else {
       h += `<button class="btn" data-act="finish">Hai finito: termina l'allenamento</button>`;
     }
@@ -1403,15 +1542,15 @@
     const dv = m.vc ? m.vc.now - m.vc.prev : null;
     const dvp = m.vc ? Math.round(100 * dv / m.vc.prev) : null;
     return `<div class="page recap">
-      <div class="recap-hero" style="background:${m.color}">
-        <div class="recap-check"><svg viewBox="0 0 24 24" fill="none" stroke="#0E1726" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <div class="recap-hero" style="background:${m.color};color:${onDay(m.color)}">
+        <div class="recap-check"><svg viewBox="0 0 24 24" fill="none" stroke="#121314" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
         <div class="xs" style="font-weight:700;letter-spacing:.5px">ALLENAMENTO COMPLETATO</div>
         <div class="cond" style="font-size:44px;margin-top:4px">${esc(m.day)} · sett. ${m.week}</div></div>
       <div class="tiles rise" style="margin-top:12px;--d:.15s">
         <div class="tile"><span class="xs sub">Durata</span><span class="num big" style="font-weight:800">${m.dur || m.min + '′'}</span></div>
         <div class="tile"><span class="xs sub">Serie</span><span class="num big" style="font-weight:800" data-count="${m.sets}">${m.sets}</span></div>
         <div class="tile"><span class="xs sub">Record</span><span class="num big" style="font-weight:800;color:var(--gold)" data-count="${m.records}">${m.records}</span></div></div>
-      ${m.recs.length ? `<div class="section"><span class="label">Record battuti</span>${m.recs.map((r, k) => `<div class="state done rise" style="--d:${0.35 + k * 0.12}s;color:#fff;margin-bottom:8px;min-height:58px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFC94D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg><span class="grow"><span style="font-weight:600">${esc(r.ex)}</span><br><span class="xs" style="color:var(--green);font-weight:700">${esc(r.delta)}</span></span><span class="num" style="font-size:22px">${r.txt || wtxt(r.w)} × ${r.r}</span></div>`).join('')}</div>` : ''}
+      ${m.recs.length ? `<div class="section"><span class="label">Record battuti</span>${m.recs.map((r, k) => `<div class="state done rise" style="--d:${0.35 + k * 0.12}s;color:#fff;margin-bottom:8px;min-height:58px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8C76A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg><span class="grow"><span style="font-weight:600">${esc(r.ex)}</span><br><span class="xs" style="color:var(--green);font-weight:700">${esc(r.delta)}</span></span><span class="num" style="font-size:22px">${r.txt || wtxt(r.w)} × ${r.r}</span></div>`).join('')}</div>` : ''}
       <div class="section rise" style="--d:${0.45 + m.recs.length * 0.12}s"><span class="label">Rispetto all'ultima volta</span><div class="card" style="display:flex;flex-direction:column;gap:10px">
         ${m.compared ? `<div class="row"><span class="grow">Esercizi migliorati</span><span class="num" style="font-size:22px">${m.improved} su ${m.compared}</span></div>` : ''}
         <div class="row"><span class="grow">Kg sollevati in totale</span><span class="num" style="font-size:22px"><span data-count="${m.vol}">${m.vol}</span> kg</span></div>
@@ -1427,7 +1566,7 @@
       const step = t => { const p = Math.min(1, (t - t0) / D); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); };
       requestAnimationFrame(step);
     });
-    if (summary && summary.records) confetti([summary.color, '#FFC94D', '#FFFFFF', '#5FD38D']);
+    if (summary && summary.records) confetti([summary.color, '#E8C76A', '#FFFFFF', '#4CAF7A']);
   }
   function confetti(colors) {
     const c = document.createElement('canvas'); c.className = 'confetti'; c.width = innerWidth * 2; c.height = innerHeight * 2; document.body.appendChild(c);
@@ -1534,6 +1673,7 @@
         completeSet(s.cur, +el.dataset.i);
         const en = s.entries[s.cur] || {};
         if (s.entries[s.cur] && slotDoneCount(en) >= dayOf(s.week, s.day).slots[s.cur].sets) { checkRecord(s, s.cur); save(); render(); }
+        { const tc = $('.techcard'); if (s.rest) window.scrollTo({ top: 0, behavior: 'smooth' }); else if (tc) tc.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
         break;
       }
       case 'reopen': {
@@ -1580,24 +1720,38 @@
       case 'note': noteSheet(v); break;
       case 'sessnote': noteSheet('sess'); break;
       // tecniche
-      case 'tw': case 'tr': {
-        const en = ensureEntry(s, s.cur); const st = en.tech.steps[+el.dataset.k]; const ex = en.sub || dayOf(s.week, s.day).slots[s.cur].ex;
-        if (a === 'tw') st.w = +v > 0 ? weightUp(ex, st.w || 0) : weightDown(ex, st.w || 0); else st.r = Math.max(0, st.r + (+v));
+      case 'tw': case 'tr': case 'tmw': case 'thw': {
+        const en = ensureEntry(s, s.cur); const t = en.tech; const ex = en.sub || dayOf(s.week, s.day).slots[s.cur].ex;
+        const o = a === 'tw' || a === 'tr' ? t.steps[+el.dataset.k] : t;
+        if (a === 'tr') o.r = Math.max(0, o.r + (+v));
+        else o.w = +v > 0 ? weightUp(ex, o.w || 0) : weightDown(ex, o.w || 0);
         save(); render(); break;
       }
-      case 'tdone': { const en = ensureEntry(s, s.cur); en.tech.steps[+el.dataset.k].done = true; if (en.tech.steps.every(x => x.done)) en.tech.done = true; save(); render(); break; }
-      case 'tskip': case 'tend': { const en = ensureEntry(s, s.cur); en.tech.done = true; en.tech.skipped = a === 'tskip'; save(); render(); break; }
-      case 'mr': { const t = ensureEntry(s, s.cur).tech; t.r = Math.max(1, t.r + (+v)); save(); render(); break; }
-      case 'madd': { const t = ensureEntry(s, s.cur).tech; t.mini.push(t.r); save(); render(); break; }
-      case 'hstart': {
-        const t = ensureEntry(s, s.cur).tech; t.endAt = Date.now() + 30000; save(); render(); unlockAudio();
-        const iv = setInterval(() => {
-          const el2 = $('#hold-time'); const left = Math.max(0, Math.ceil((t.endAt - Date.now()) / 1000));
-          if (el2) el2.textContent = left;
-          if (left <= 0) { clearInterval(iv); alertEnd(); }
-        }, 250);
-        break;
+      case 'twtype': case 'trtype': case 'tmwtype': case 'thwtype': case 'mrtype': case 'hstype': {
+        const en = ensureEntry(s, s.cur); const t = en.tech; const ex = en.sub || dayOf(s.week, s.day).slots[s.cur].ex;
+        const o = a === 'twtype' || a === 'trtype' ? t.steps[+el.dataset.k] : t;
+        const f = { twtype: 'w', trtype: 'r', tmwtype: 'w', thwtype: 'w', mrtype: 'r', hstype: 'sec' }[a];
+        const n = await promptNum(f === 'w' ? 'Peso in kg' : f === 'sec' ? 'Secondi' : 'Ripetizioni', o[f]);
+        if (n == null) return;
+        o[f] = f === 'w' ? n : Math.max(1, Math.round(n));
+        if (f === 'w') addLadder(ex, n);
+        save(); render(); break;
       }
+      case 'tdone': {
+        const en = ensureEntry(s, s.cur); en.tech.steps[+el.dataset.k].done = true;
+        if (en.tech.steps.every(x => x.done)) finishTech(s, s.cur); save(); render(); break;
+      }
+      case 'treopen': { const en = ensureEntry(s, s.cur); en.tech.steps[+el.dataset.k].done = false; save(); render(); break; }
+      case 'tskip': { finishTech(s, s.cur, true); save(); render(); break; }
+      case 'tend': { finishTech(s, s.cur); save(); render(); break; }
+      case 'mr': { const t = ensureEntry(s, s.cur).tech; t.r = Math.max(1, t.r + (+v)); save(); render(); break; }
+      case 'mgo': { const t = ensureEntry(s, s.cur).tech; t.endAt = null; save(); render(); break; }
+      case 'mok': { const t = ensureEntry(s, s.cur).tech; t.mini.push(t.r); t.endAt = Date.now() + 5000; unlockAudio(); save(); render(); break; }
+      case 'mfin': { const t = ensureEntry(s, s.cur).tech; if (+v > 0) t.mini.push(+v); finishTech(s, s.cur); save(); render(); break; }
+      case 'hs': { const t = ensureEntry(s, s.cur).tech; t.sec = Math.max(5, t.sec + 5 * (+v)); save(); render(); break; }
+      case 'hstart': { const t = ensureEntry(s, s.cur).tech; t.endAt = Date.now() + t.sec * 1000; t.held = null; unlockAudio(); save(); render(); break; }
+      case 'hlet': { const t = ensureEntry(s, s.cur).tech; t.held = Math.max(0, Math.round(t.sec - (t.endAt - Date.now()) / 1000)); save(); render(); break; }
+      case 'hreset': { const t = ensureEntry(s, s.cur).tech; t.endAt = null; t.held = null; save(); render(); break; }
     }
   }
   // scelta della palestra (t = 'edit': per l'allenamento passato che si sta modificando)
