@@ -1,10 +1,10 @@
-/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto; 2.2.2 scelta del giorno) */
+/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto; 2.2.2 scelta del giorno; 2.2.3 sedute col numero su 40) */
 (function () {
   'use strict';
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '2.2.2';
+  const VERSION = '2.2.3';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -983,6 +983,9 @@
   const planDone = id => S.run.log.some(e => e.sess === id && e.status === 'done');
   const schemaTxt = p => p.walk ? `${p.reps} × (${p.run}' + ${p.walk}')` : `${p.run}' continui`;
   const bigTxt = p => p.walk ? `${p.reps} × ${p.run}'` : `${p.run}'`;
+  // 2.2.3: le sedute si chiamano col numero su 40 (non "7.3") e col nome completo, uguale agli allenamenti dell'orologio
+  const numTxt = id => { const p = planById(id); return p ? `${p.idx}/${RUN_PLAN.length}` : String(id); };
+  const fullName = p => p.walk ? `Corsa-camminata ${p.reps} × (${p.run} min/${p.walk} min)` : `Corsa ${p.run} min`;
   const paceTxt = (sec, km) => { if (!(sec > 0 && km > 0)) return '–'; const t = Math.round(sec / km); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   const kmTxt = km => km > 0 ? (Math.round(km * 100) / 100).toFixed(2).replace('.', ',') : '–';
   // stato del percorso: seduta del programma, poi minuti continui (+5' ogni 3 uscite completate)
@@ -1043,10 +1046,10 @@
     const total = p.reps * (p.run + p.walk) + 10;
     let top, facts, info = '';
     if (it.sess) {
-      top = `<span>CORSA · SETTIMANA ${st.next.w} · SEDUTA ${st.next.id}</span><span>${total} MIN</span>`;
+      top = `<span>CORSA · SEDUTA ${st.next.idx}/${RUN_PLAN.length} · SETTIMANA ${st.next.w}</span><span>${total} MIN</span>`;
       facts = `<div><span class="num">${p.reps * p.run}'</span><span>di corsa</span></div><div><span class="num">${p.run}'</span><span>blocco più lungo</span></div><div><span class="num">${st.next.idx}/${RUN_PLAN.length}</span><span>seduta</span></div>`;
       const prev = log.filter(e => e.status === 'done' && e.sess).slice(-1)[0];
-      info = st.retry ? `Da rifare: il ${esc(dayTxt(st.retry.date))} ti eri fermato a <b>${st.retry.doneReps ?? '?'} su ${p.reps}</b>.` : prev ? `Ultima: <b>${esc(prev.sess)} · ${esc(bigTxt(planById(prev.sess)))}</b>, ${esc(dayTxt(prev.date))}. Ritmo comodo, da riuscire a parlare.` : 'Ritmo comodo, da riuscire a parlare.';
+      info = st.retry ? `Da rifare: il ${esc(dayTxt(st.retry.date))} ti eri fermato a <b>${st.retry.doneReps ?? '?'} su ${p.reps}</b>.` : prev ? `Ultima: <b>seduta ${esc(numTxt(prev.sess))} · ${esc(bigTxt(planById(prev.sess)))}</b>, ${esc(dayTxt(prev.date))}. Ritmo comodo, da riuscire a parlare.` : 'Ritmo comodo, da riuscire a parlare.';
     } else {
       const ph = st.phase === '5k' ? 'VERSO I 5 KM' : st.phase === '10k' ? 'VERSO I 10 KM' : 'TAPPA 3 · RITMO';
       top = `<span>CORSA · ${ph}</span><span>${total} MIN</span>`;
@@ -1058,11 +1061,12 @@
     h += `<div class="hero runhero"><div class="hero-band" style="background:${RUN_COL}"></div><div class="hero-in">
       <div class="row hero-top">${top}</div>
       <div class="row" style="align-items:baseline;gap:10px"><div class="hero-day" style="color:${RUN_COL};font-size:clamp(64px,20vw,84px)">${esc(bigTxt(p))}</div><div style="font-size:14px;font-weight:600;line-height:1.25;color:#3D4247">${p.walk ? `corsa<br>+ ${p.walk}' camminata` : 'di corsa<br>continua'}</div></div>
+      ${it.sess ? `<div style="font-size:14px;font-weight:700;color:#3D4247;margin-top:-4px">${esc(fullName(p))}</div>` : ''}
       <div>${blocksBar(p)}</div>
       <div class="hero-stats">${facts}</div>
       <div class="hero-first" style="font-size:14px">${info}</div>
       ${adv.map(a => `<div class="radv"><span class="dot" style="background:${a.c}"></span><span>${a.t}</span></div>`).join('')}
-      ${doneToday.length ? `<div class="radv"><span class="dot" style="background:var(--green)"></span><span>Oggi hai già segnato: ${doneToday.map(e => esc(e.sess || e.cont + "'")).join(', ')}.</span></div>` : ''}
+      ${doneToday.length ? `<div class="radv"><span class="dot" style="background:var(--green)"></span><span>Oggi hai già segnato: ${doneToday.map(e => esc(e.sess ? 'seduta ' + numTxt(e.sess) : e.cont + "'")).join(', ')}.</span></div>` : ''}
       <button class="hero-go" style="background:${RUN_COL};color:#fff" data-act="runlog">Segna la corsa fatta</button></div></div>
       <button class="card row runlink" data-act="runplan"><div class="grow" style="text-align:left"><div class="label">Il tuo percorso</div><div style="font-size:14px;font-weight:700;margin-top:4px">8 settimane → 5 km → 10 km in 1 ora</div></div><span style="font-size:22px;color:var(--sub)">›</span></button>`;
     return h;
@@ -1103,7 +1107,7 @@
     const seg = (k, opts) => `<div class="seg" style="grid-template-columns:repeat(${opts.length},minmax(0,1fr))">${opts.map(([v, l]) => `<button aria-selected="${rd[k] === v}" data-act="rf" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
     const inp = (k, label, val, mode) => `<label class="rf"><span>${label}</span><input data-rf="${k}" inputmode="${mode || 'decimal'}" value="${val == null ? '' : String(val).replace('.', ',')}" autocomplete="off"></label>`;
     let h = `<div class="page runform"><div class="row" style="justify-content:space-between;height:40px"><button class="small sub" data-act="runcancel" style="font-weight:600;min-height:44px">‹ Annulla</button><span class="xs sub">${editing ? 'Modifica corsa' : ''}</span></div>
-      <div class="label" style="color:var(--sub)">${rd.sess ? `Seduta ${esc(rd.sess)} · ${esc(schemaTxt(p))}` : `Corsa continua · ${p.run}'`}</div>
+      <div class="label" style="color:var(--sub)">${rd.sess ? `Seduta ${esc(numTxt(rd.sess))} · ${esc(fullName(p))}` : `Corsa continua · ${p.run}'`}</div>
       <h1 class="cond" style="font-size:38px;margin:6px 0 16px">Com'è andata?</h1>
       <div class="rsec"><span class="label">Quando l'hai fatta?</span>${(() => {
         const days = [0, 1, 2, 3].map(n => addDays(ymd(), -n)); const other = !days.includes(rd.date);
@@ -1112,7 +1116,7 @@
         <div class="xs sub" style="margin-top:6px">Segnata il <b style="color:var(--text)">${esc(dayTxt(rd.date))}</b>${rd.date !== ymd() ? ': puoi registrarla anche giorni dopo.' : '.'}</div>`;
       })()}</div>
       <div class="rsec"><span class="label">L'hai completata?</span>${seg('status', [['done', p.walk ? 'Sì, tutta' : `Sì, tutti i ${p.run}'`], ['stopped', 'Mi sono fermato']])}
-      ${rd.status === 'stopped' ? `<div class="card row" style="margin-top:8px"><div class="grow"><div style="font-weight:700">${p.walk ? 'Intervalli fatti' : 'Minuti corsi'}</div><div class="xs sub">${rd.sess ? `La ${esc(rd.sess)} resta da rifare` : 'Si riprova la stessa durata'}</div></div>
+      ${rd.status === 'stopped' ? `<div class="card row" style="margin-top:8px"><div class="grow"><div style="font-weight:700">${p.walk ? 'Intervalli fatti' : 'Minuti corsi'}</div><div class="xs sub">${rd.sess ? `La seduta ${esc(numTxt(rd.sess))} resta da rifare` : 'Si riprova la stessa durata'}</div></div>
         <button class="rstep" data-act="rfstep" data-v="-1" aria-label="Uno in meno">−</button><span class="num" style="font-size:28px;min-width:64px;text-align:center">${p.walk ? `${rd.doneReps} di ${p.reps}` : `${rd.doneMin}'`}</span><button class="rstep" data-act="rfstep" data-v="1" aria-label="Uno in più">+</button></div>` : ''}</div>
       <div class="rsec"><span class="label">Dove</span>${seg('where', [['out', 'All\'aperto'], ['tread', 'Tapis roulant']])}</div>
       <div class="rpaper"><div class="hero-band" style="background:${RUN_COL}"></div><div class="rpaper-in">
@@ -1131,14 +1135,14 @@
         <div class="xs sub" style="margin-top:6px">Domani mattina te lo richiedo con un tocco.</div></div>
       <div class="rsec"><span class="label">Nota</span><textarea data-rf="note" class="rnote" placeholder="Es. ritmo comodo, terreno duro…">${esc(rd.note || '')}</textarea></div>
       <button class="hero-go" style="background:${RUN_COL};color:#fff;margin-top:20px" data-act="runsave">${editing ? 'Salva le modifiche' : 'Salva la corsa'}</button>
-      ${editing ? `<div style="height:10px"></div><button class="btn danger" data-act="rundel">Elimina questa corsa</button>` : `<div class="small sub" style="text-align:center;margin-top:12px">${rd.status === 'stopped' ? (rd.sess ? `Prossima volta: di nuovo la ${esc(rd.sess)} (${esc(bigTxt(p))}).` : `Prossima volta: di nuovo ${p.run}'.`) : nextAfterTxt()}</div>`}
+      ${editing ? `<div style="height:10px"></div><button class="btn danger" data-act="rundel">Elimina questa corsa</button>` : `<div class="small sub" style="text-align:center;margin-top:12px">${rd.status === 'stopped' ? (rd.sess ? `Prossima volta: di nuovo la seduta ${esc(numTxt(rd.sess))} (${esc(bigTxt(p))}).` : `Prossima volta: di nuovo ${p.run}'.`) : nextAfterTxt()}</div>`}
     </div>`;
     return h;
   }
   function nextAfterTxt() {
     if (!rd.sess) return '';
     const k = RUN_PLAN.findIndex(p => p.id === rd.sess); const n = RUN_PLAN.slice(k + 1).find(p => !planDone(p.id));
-    return n ? `Prossima seduta: ${n.id} · ${bigTxt(n)}${n.run > (RUN_PLAN[k] || {}).run ? ` (primo blocco da ${n.run}')` : ''}.` : 'Ultima seduta del programma: poi si passa ai 5 km!';
+    return n ? `Prossima seduta: ${numTxt(n.id)} · ${bigTxt(n)}${n.run > (RUN_PLAN[k] || {}).run ? ` (primo blocco da ${n.run}')` : ''}.` : 'Ultima seduta del programma: poi si passa ai 5 km!';
   }
   function rdUpdateCalc() { const c = rdCalc(); const a = $('#rf-km'), b = $('#rf-pace'), t = $('#rf-time'); if (a) a.textContent = kmTxt(c.km) + ' km'; if (b) b.textContent = c.pace + ' /km'; if (t) t.textContent = Math.floor(c.sec / 60) + ':' + String(c.sec % 60).padStart(2, '0'); }
   function saveRun() {
@@ -1154,7 +1158,7 @@
     const wasEdit = !!rd.id; rd = null; view = 'tabs'; S.ui.tab = 'oggi'; save(); render(); window.scrollTo({ top: 0 });
     if (wasEdit) { toast('Corsa aggiornata'); return; }
     const it = nextRunItem();
-    toast(e.status === 'done' ? `Corsa salvata · prossima: ${it.sess ? it.sess + ' · ' + bigTxt(it.p) : it.cont + "' continui"}` : 'Corsa salvata · la rifai la prossima volta');
+    toast(e.status === 'done' ? `Corsa salvata · prossima: ${it.sess ? 'seduta ' + numTxt(it.sess) + ' · ' + bigTxt(it.p) : it.cont + "' continui"}` : 'Corsa salvata · la rifai la prossima volta');
   }
 
   // "Il tuo percorso" (Programmi → Corsa)
@@ -1180,21 +1184,21 @@
       for (const p of ps) {
         const tries = log.filter(e => e.sess === p.id); const ok = tries.find(e => e.status === 'done'); const isNext = st.next && st.next.id === p.id;
         const sub = ok ? `${dayTxt(ok.date)} · completata${tries.length > 1 ? ' (rifatta)' : ''}${ok.dist ? ' · ' + kmTxt(ok.dist) + ' km' : ''}` : isNext && st.retry ? `da rifare · fermato a ${st.retry.doneReps ?? '?'} su ${p.reps}` : `${p.reps * p.run}' di corsa · ${p.reps * (p.run + p.walk) + 10}' in tutto`;
-        h += `<button class="state ${ok ? 'done' : isNext ? 'now' : 'todo'}" data-act="runsess" data-v="${p.id}" style="width:100%;text-align:left;min-height:56px"><span class="num" style="font-size:22px;width:38px">${p.id}</span><span class="grow"><span style="display:block;font-weight:700">${esc(schemaTxt(p))}</span><span class="xs" style="opacity:.8">${esc(sub)}</span></span>${ok ? ICON.check : isNext ? '<span class="xs" style="font-weight:800">PROSSIMA</span>' : ''}</button>`;
+        h += `<button class="state ${ok ? 'done' : isNext ? 'now' : 'todo'}" data-act="runsess" data-v="${p.id}" style="width:100%;text-align:left;min-height:56px"><span class="num" style="font-size:22px;width:38px">${p.idx}</span><span class="grow"><span style="display:block;font-weight:700">${esc(fullName(p))}</span><span class="xs" style="opacity:.8">${esc(sub)}</span></span>${ok ? ICON.check : isNext ? '<span class="xs" style="font-weight:800">PROSSIMA</span>' : ''}</button>`;
       }
       h += `</div></div>`;
     } else {
       h += `<div class="section"><span class="label">Dopo le 8 settimane</span><div class="card small sub" style="line-height:1.45">${st.phase === 'plan' ? `Si parte da ${RUN_START}' di corsa continua a ritmo comodo. Dopo ${RUN_EVERY} uscite completate alla stessa durata si sale di ${RUN_STEP}'. Fai prima le sedute del programma.` : `Obiettivo attuale: <b style="color:#fff">${st.target}' continui</b> · ${st.count} di ${RUN_EVERY} uscite fatte.`}</div></div>`;
     }
     const recent = [...log].reverse().slice(0, 8);
-    h += `<div class="section"><span class="label">Ultime corse</span>${recent.length ? `<div class="card" style="padding:2px 14px">${recent.map(e => `<button class="rrow" data-act="runedit" data-v="${esc(e.id)}"><span class="xs sub" style="width:68px;text-align:left">${esc(dayTxt(e.date))}</span><span class="grow" style="text-align:left"><span style="display:block;font-weight:700">${e.sess ? esc(e.sess) + ' · ' + esc(bigTxt(planById(e.sess))) : esc(e.cont + "' continui")}</span><span class="xs" style="color:${e.status === 'stopped' ? '#E0B04A' : 'var(--sub)'}">${e.status === 'stopped' ? `fermato a ${e.doneReps != null ? e.doneReps + ' su ' + planById(e.sess).reps : (e.doneMin ?? '?') + "'"}` : 'completata'}${e.dist ? ' · ' + kmTxt(e.dist) + ' km' : ''}${e.time && e.dist ? ' · ' + paceTxt(e.time, e.dist) + ' /km' : ''}${e.where === 'tread' ? ' · tapis' : ''}</span></span><span class="row" style="gap:4px" aria-label="Caviglia: ${e.ankleEnd ? ANKLE[e.ankleEnd][0] : 'non segnata'} a fine corsa, ${e.ankleMorning ? ANKLE[e.ankleMorning][0] : 'non segnata'} la mattina dopo">${ankleDot(e.ankleEnd)}${ankleDot(e.ankleMorning)}</span></button>`).join('')}</div>
+    h += `<div class="section"><span class="label">Ultime corse</span>${recent.length ? `<div class="card" style="padding:2px 14px">${recent.map(e => `<button class="rrow" data-act="runedit" data-v="${esc(e.id)}"><span class="xs sub" style="width:68px;text-align:left">${esc(dayTxt(e.date))}</span><span class="grow" style="text-align:left"><span style="display:block;font-weight:700">${e.sess ? 'Seduta ' + esc(numTxt(e.sess)) + ' · ' + esc(bigTxt(planById(e.sess))) : esc(e.cont + "' continui")}</span><span class="xs" style="color:${e.status === 'stopped' ? '#E0B04A' : 'var(--sub)'}">${e.status === 'stopped' ? `fermato a ${e.doneReps != null ? e.doneReps + ' su ' + planById(e.sess).reps : (e.doneMin ?? '?') + "'"}` : 'completata'}${e.dist ? ' · ' + kmTxt(e.dist) + ' km' : ''}${e.time && e.dist ? ' · ' + paceTxt(e.time, e.dist) + ' /km' : ''}${e.where === 'tread' ? ' · tapis' : ''}</span></span><span class="row" style="gap:4px" aria-label="Caviglia: ${e.ankleEnd ? ANKLE[e.ankleEnd][0] : 'non segnata'} a fine corsa, ${e.ankleMorning ? ANKLE[e.ankleMorning][0] : 'non segnata'} la mattina dopo">${ankleDot(e.ankleEnd)}${ankleDot(e.ankleMorning)}</span></button>`).join('')}</div>
       <div class="xs sub" style="margin:8px 4px 0;line-height:1.4">I due pallini sono la caviglia: a fine corsa e la mattina dopo. Le corse importate dall'Excel non li hanno. Tocca una corsa per correggerla.</div>`
       : `<div class="card small sub" style="line-height:1.45">Nessuna corsa ancora. Puoi caricare il tuo storico dall'Excel in Impostazioni → Carica lo storico della corsa.</div>`}</div>`;
     return h;
   }
   function runSessSheet(id) {
     const p = planById(id); const tries = runLog().filter(e => e.sess === id);
-    sheet(`<h3 class="cond" style="font-size:30px">Seduta ${esc(id)} · ${esc(schemaTxt(p))}</h3>
+    sheet(`<h3 class="cond" style="font-size:30px">Seduta ${esc(numTxt(id))}</h3><div style="font-weight:700;margin:-4px 0 10px">${esc(fullName(p))}</div>
       <div class="small sub" style="margin:-6px 0 12px">${p.reps * p.run}' di corsa · ${p.reps * (p.run + p.walk) + 10}' con le camminate</div>
       ${tries.length ? tries.map(e => `<button class="opt" data-act="runedit" data-v="${esc(e.id)}"><span class="grow"><b>${esc(dayTxt(e.date))}</b> · ${e.status === 'done' ? 'completata' : 'fermato a ' + (e.doneReps ?? '?') + ' su ' + p.reps}${e.dist ? ' · ' + kmTxt(e.dist) + ' km' : ''}${e.note ? `<br><span class="xs sub">${esc(e.note)}</span>` : ''}</span><span class="xs sub">modifica</span></button>`).join('') : '<div class="small sub" style="margin-bottom:12px">Non ancora fatta.</div>'}`);
   }
@@ -1202,7 +1206,7 @@
     const rows = [['Data', 'Seduta', 'Schema', 'Stato', 'Fatti', 'Dove', 'Tempo', 'Distanza (km)', 'Ritmo (/km)', 'Battiti', 'Vel. corsa', 'Vel. camminata', 'Inclinazione', 'Caviglia fine corsa', 'Caviglia mattina dopo', 'Nota']];
     for (const e of runLog()) {
       const p = e.sess ? planById(e.sess) : { reps: 1, run: e.cont, walk: 0 };
-      rows.push([dOf(e.date).toLocaleDateString('it-IT'), e.sess || 'continua', schemaTxt(p), e.status === 'done' ? 'Completata' : 'Fermato', e.doneReps ?? e.doneMin ?? '', e.where === 'tread' ? 'Tapis' : e.where === 'out' ? 'Aperto' : '', e.time ? mmss(e.time) : '', e.dist ? fmt(e.dist) : '', e.time && e.dist ? paceTxt(e.time, e.dist) : '', e.hr || '', e.vRun ? fmt(e.vRun) : '', e.vWalk ? fmt(e.vWalk) : '', e.incl != null ? fmt(e.incl) : '', e.ankleEnd ? ANKLE[e.ankleEnd][0] : '', e.ankleMorning ? ANKLE[e.ankleMorning][0] : '', e.note || '']);
+      rows.push([dOf(e.date).toLocaleDateString('it-IT'), e.sess ? numTxt(e.sess) : 'continua', e.sess ? fullName(p) : schemaTxt(p), e.status === 'done' ? 'Completata' : 'Fermato', e.doneReps ?? e.doneMin ?? '', e.where === 'tread' ? 'Tapis' : e.where === 'out' ? 'Aperto' : '', e.time ? mmss(e.time) : '', e.dist ? fmt(e.dist) : '', e.time && e.dist ? paceTxt(e.time, e.dist) : '', e.hr || '', e.vRun ? fmt(e.vRun) : '', e.vWalk ? fmt(e.vWalk) : '', e.incl != null ? fmt(e.incl) : '', e.ankleEnd ? ANKLE[e.ankleEnd][0] : '', e.ankleMorning ? ANKLE[e.ankleMorning][0] : '', e.note || '']);
     }
     const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\n');
     download('app-palestra-corse-' + new Date().toISOString().slice(0, 10) + '.csv', '﻿' + csv, 'text/csv');
@@ -1974,7 +1978,7 @@
       case 'rfblk': { const p = rdPlan(); rd.blk = rd.blk ? null : Array.from({ length: p.reps }, () => rd.vRun); const y = window.scrollY; render(); window.scrollTo({ top: y }); break; }
       case 'runsave': saveRun(); break;
       case 'rundel': {
-        if (!await ask('Eliminare questa corsa?', dayTxt(rd.date) + (rd.sess ? ' · seduta ' + rd.sess : '') + '. Non si può annullare.', 'Elimina', true)) break;
+        if (!await ask('Eliminare questa corsa?', dayTxt(rd.date) + (rd.sess ? ' · seduta ' + numTxt(rd.sess) : '') + '. Non si può annullare.', 'Elimina', true)) break;
         S.run.log = S.run.log.filter(x => x.id !== rd.id); rd = null; view = 'tabs'; save(); render(); toast('Corsa eliminata'); break;
       }
       case 'runam': {
