@@ -1,10 +1,10 @@
-/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto; 2.2.2 scelta del giorno; 2.2.3 sedute col numero su 40; 2.2.4 niente camminata dopo l'ultima serie) */
+/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto; 2.2.2 scelta del giorno; 2.2.3 sedute col numero su 40; 2.2.4 niente camminata dopo l'ultima serie; 2.2.5 nome AS GYM e icona nuova) */
 (function () {
   'use strict';
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '2.2.4';
+  const VERSION = '2.2.5';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -889,7 +889,7 @@
   function renderWelcome() {
     return `<div class="page" style="display:flex;flex-direction:column;gap:16px;padding-top:calc(var(--safe-top) + 60px)">
       <img src="icons/icon-192.png" alt="" width="84" height="84" style="border-radius:20px">
-      <h1 class="cond" style="font-size:44px">App Palestra</h1>
+      <h1 class="cond" style="font-size:44px">AS GYM</h1>
       <div class="sub" style="line-height:1.5">Per iniziare carica il file con il tuo programma e il tuo storico (<b style="color:#fff">app-palestra-dati.json</b>). Va fatto solo la prima volta: poi i dati restano su questo iPhone.</div>
       <label class="btn" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Carica il file dei dati<input type="file" accept="application/json,.json" data-act="import" hidden></label>
       <div class="xs sub" style="line-height:1.5">Hai un backup fatto dall'app? Puoi caricare anche quello da qui.</div></div>`;
@@ -1434,7 +1434,7 @@
       </div></div>
       <div class="section"><span class="label">Attenzione</span><button class="btn danger" data-act="reset">Azzera tutto e riparti dai dati dell'Excel</button></div>
       <div class="section"><button class="btn ghost" data-act="update">Cerca aggiornamenti</button></div>
-      <div class="section xs sub" style="text-align:center">App Palestra · versione ${VERSION}</div></div>`;
+      <div class="section xs sub" style="text-align:center">AS GYM · versione ${VERSION}</div></div>`;
   }
   function download(name, text, type) {
     const blob = new Blob([text], { type });
