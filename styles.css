@@ -443,3 +443,33 @@ button.note{width:100%;text-align:left;color:inherit}
 .rdother>span{font-size:14px;font-weight:600;color:var(--sub);white-space:nowrap}
 .rdother .rdate{flex:1;min-height:48px;height:48px}
 .rdother.on .rdate{border-color:var(--paper);background:var(--paper);color:var(--bg)}
+
+/* ---------- 2.3 · Corpo (percorso dimagrimento) ---------- */
+.bpm{width:58px;height:66px;border-radius:18px;background:#E4E2DC;color:var(--ink);font-size:32px;font-weight:700;flex:none}
+.bpnum{flex:1;min-width:0;width:100%;border:0;background:transparent;text-align:center;font-family:var(--cond);font-weight:800;font-size:64px;line-height:1;color:var(--ink);padding:0}
+.bcam{position:relative;aspect-ratio:3/4;border-radius:20px;overflow:hidden;background:#2A2C2E}
+.bcam video,.bcam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bcam-ghost{pointer-events:none}
+.bcam-tag{position:absolute;left:10px;top:10px;background:rgba(18,19,20,.78);color:#fff;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700}
+.bcam-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--soft);font-size:14px;line-height:1.4}
+.bshoot{display:block;width:84px;height:84px;border-radius:42px;border:5px solid #F2F2F0;background:#A4506A;margin:4px auto 0}
+.bba{position:relative;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background:#2A2C2E}
+.bba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bba-line{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#fff;pointer-events:none}
+.brng{width:100%;min-height:44px;accent-color:#A4506A}
+.bsel{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--sub)}
+.bsel select{height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:#fff;font:inherit;font-size:16px;padding:0 8px}
+.bsel.light{color:var(--paperMuted)}
+.bsel.light select{background:#fff;color:var(--ink);border-color:var(--paperLine)}
+.bx{min-width:44px;min-height:44px;border-radius:12px;background:#25282B;color:var(--soft);font-weight:800}
+.bbars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;align-items:end;min-height:190px}
+.bbars>div{display:flex;flex-direction:column;align-items:center;gap:4px}
+.bbars .num{font-size:17px;font-weight:800}
+.bbars b{width:100%;display:flex;flex-direction:column;border-radius:8px;overflow:hidden}
+.bbars i{display:block}
+.bbars>div>span:last-child{font-size:11px;font-weight:700;color:var(--paperMuted)}
+.btab{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;color:var(--ink)}
+.btab th,.btab td{padding:7px 4px;border-bottom:1px solid var(--paperLine);text-align:right}
+.btab th:first-child{text-align:left;font-weight:700}
+.btab thead th{font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--paperMuted)}
+.binp{width:76px;height:38px;border-radius:8px;border:1px solid #CFCCC5;background:#fff;color:var(--ink);text-align:right;padding:0 8px;font-size:16px;font-weight:700;font-family:inherit}

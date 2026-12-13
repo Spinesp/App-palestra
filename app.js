@@ -1,10 +1,10 @@
-/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto; 2.2.2 scelta del giorno; 2.2.3 sedute col numero su 40; 2.2.4 niente camminata dopo l'ultima serie; 2.2.5 nome AS GYM e icona nuova) */
+/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto; 2.2.2 scelta del giorno; 2.2.3 sedute col numero su 40; 2.2.4 niente camminata dopo l'ultima serie; 2.2.5 nome AS GYM e icona nuova; 2.3.0 Corpo: peso, foto e visite del nutrizionista) */
 (function () {
   'use strict';
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '2.2.5';
+  const VERSION = '2.3.0';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -13,7 +13,7 @@
   const DAYNAME = { upper: '#4F7CAC', lower: '#5E9C76', push: '#C4683A', pull: '#8A5A9E', arms: '#C99A2E' };
   let S = load();
   bindData();
-  function bindData() { ensureGyms(S); dayColors(S); ensureRun(S); P = S ? S.program : null; CAT = S ? S.catalog : null; }
+  function bindData() { ensureGyms(S); dayColors(S); ensureRun(S); ensureBody(S); P = S ? S.program : null; CAT = S ? S.catalog : null; }
   function dayColors(st) {
     if (!st || !st.program) return;
     for (const wk of st.program.weeks || []) for (const d of wk.days || []) {
@@ -852,6 +852,10 @@
     if (view === 'summary' && summary) { app.innerHTML = renderSummary(); requestAnimationFrame(animateSummary); return; }
     if (view === 'edit' && draft) { app.innerHTML = renderEdit(); return; }
     if (view === 'run' && rd) { app.innerHTML = renderRunForm(); return; }
+    if (view !== 'foto') stopCam();
+    if (view === 'peso' && bp) { app.innerHTML = renderPeso(); return; }
+    if (view === 'foto' && bf) { app.innerHTML = renderFoto(); startCam(); return; }
+    if (view === 'report' && br) { app.innerHTML = renderReport(); return; }
     view = 'tabs';
     const tab = S.ui.tab;
     const body = tab === 'oggi' ? renderOggi() : tab === 'programmi' ? renderProgrammi() : tab === 'progressi' ? renderProgressi() : renderImpostazioni();
@@ -936,6 +940,7 @@
       <div class="weekstrip">${P.weeks[wk - 1].days.map((d, di) => d.rest ? '' : (() => { const done = !!sessionFor(wk, di); const now = target && target.w === wk && di === tday;
         return `<div class="${done ? 'done' : now ? 'now' : 'todo'}"><span class="bar" style="${done || now ? 'background:' + d.color : ''}"></span><span class="nm">${done ? '✓ ' : ''}${esc(d.name)}</span></div>`; })()).join('')}</div></div></div>`;
     h += `<div class="section"><span class="label">Corsa</span>${renderRunCard()}</div>`;
+    h += `<div class="section"><span class="label">Corpo</span>${renderBodyCard()}</div>`;
     const nDone = doneSessions().filter(s => s.src !== 'excel').length;
     const days = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 86400000) : null;
     if (nDone && (days == null || days >= 7)) {
@@ -1216,6 +1221,385 @@
     download('app-palestra-corse-' + new Date().toISOString().slice(0, 10) + '.csv', '﻿' + csv, 'text/csv');
   }
 
+  // ---------- CORPO (2.3): percorso dimagrimento, D10 ----------
+  // Pesate (bilancia di casa + peso delle visite), foto settimanale allo specchio, visite del nutrizionista dal PDF.
+  const BODY_COL = '#A4506A', BODY_TINT = '#E7A3B8', BODY_DEEP = '#8E3F57';
+  const PLICHE = [['soprailiaca', 'Soprailiaca'], ['addominale', 'Addominale'], ['sopraspinale', 'Sopraspinale'], ['tricipitale', 'Tricipitale'], ['coscia', 'Coscia'], ['sottoscapolare', 'Sottoscapolare'], ['bicipitale', 'Bicipitale'], ['polpaccio', 'Polpaccio']];
+  const CIRC = [['vita', 'Vita'], ['fianchi', 'Fianchi'], ['braccio', 'Braccio'], ['braccioContratto', 'Braccio contratto'], ['torace', 'Torace'], ['cosciaProssimale', 'Coscia prossimale'], ['cosciaMediana', 'Coscia mediana'], ['polpaccio', 'Polpaccio']];
+  const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+  // niente costanti qui dentro: è chiamata da bindData prima che questo blocco sia letto
+  function ensureBody(st) { if (st && !st.body) st.body = { inizio: '2026-11-01', obiettivo: 68, pesate: [], visite: [], foto: [] }; if (st && st.body && !st.body.foto) st.body.foto = []; }
+  const f1 = (x, n = 1) => x == null || isNaN(x) ? '–' : Number(x).toFixed(n).replace('.', ',');
+  const sg = (x, n = 1) => x == null || isNaN(x) ? '–' : (x > 0.0001 ? '+' : x < -0.0001 ? '−' : '') + f1(Math.abs(x), n);
+  const dDM = s => { const d = dOf(s); return d.getDate() + '/' + (d.getMonth() + 1); };
+  const daysBetween = (a, b) => Math.round((dOf(b) - dOf(a)) / 864e5);
+  const numOr = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n; };
+
+  // foto: in IndexedDB (troppo grandi per il localStorage); in S.body.foto solo {id, d}
+  const FOTO = { db: null, url: {} };
+  function fotoOpen() {
+    return new Promise(res => {
+      try { const r = indexedDB.open('asgym-foto', 1); r.onupgradeneeded = () => r.result.createObjectStore('foto', { keyPath: 'id' }); r.onsuccess = () => { FOTO.db = r.result; res(); }; r.onerror = () => res(); }
+      catch (e) { res(); }
+    });
+  }
+  function fotoLoadAll() {
+    return new Promise(res => {
+      if (!FOTO.db) return res([]);
+      try { const q = FOTO.db.transaction('foto').objectStore('foto').getAll(); q.onsuccess = () => { (q.result || []).forEach(p => { FOTO.url[p.id] = p.url; }); res(q.result || []); }; q.onerror = () => res([]); }
+      catch (e) { res([]); }
+    });
+  }
+  function fotoPut(rec) { FOTO.url[rec.id] = rec.url; try { FOTO.db && FOTO.db.transaction('foto', 'readwrite').objectStore('foto').put(rec); } catch (e) {} }
+  function fotoDel(id) { delete FOTO.url[id]; try { FOTO.db && FOTO.db.transaction('foto', 'readwrite').objectStore('foto').delete(id); } catch (e) {} }
+  function fotoClear() { FOTO.url = {}; try { FOTO.db && FOTO.db.transaction('foto', 'readwrite').objectStore('foto').clear(); } catch (e) {} }
+  const fotoList = () => [...(S.body.foto || [])].filter(p => FOTO.url[p.id]).sort((a, b) => a.d < b.d ? -1 : 1);
+  function addFoto(d, url) {
+    const id = 'f' + d;
+    S.body.foto = (S.body.foto || []).filter(p => p.d !== d).concat({ id, d });
+    fotoPut({ id, d, url }); save();
+  }
+  // ridimensiona una foto (file) a max 1000 px, JPEG
+  function shrinkImg(file, max = 1000) {
+    return new Promise((res, rej) => {
+      const u = URL.createObjectURL(file); const img = new Image();
+      img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.72)); };
+      img.onerror = () => { URL.revokeObjectURL(u); rej(); };
+      img.src = u;
+    });
+  }
+
+  // calcoli: una pesata per giorno (media se due, es. casa + nutrizionista), tendenza = media esponenziale sul tempo (10 giorni)
+  function bodySerie(all) {
+    const B = S.body;
+    const pts = B.pesate.map(p => ({ d: p.d, kg: p.kg, casa: true, nota: p.nota })).concat(B.visite.filter(v => v.peso != null).map(v => ({ d: v.data, kg: v.peso, nutr: true })));
+    const by = {}; pts.forEach(p => { if (all || p.d >= B.inizio) (by[p.d] = by[p.d] || []).push(p); });
+    return Object.keys(by).sort().map(d => ({ d, kg: by[d].reduce((a, b) => a + b.kg, 0) / by[d].length, items: by[d] }));
+  }
+  function bodyTrend(pts) { let t = null, prev = null; return pts.map(p => { t = t == null ? p.kg : t + (1 - Math.exp(-daysBetween(prev, p.d) / 10)) * (p.kg - t); prev = p.d; return Object.assign({}, p, { t }); }); }
+  function bodyStato() {
+    const pts = bodyTrend(bodySerie());
+    if (!pts.length) return null;
+    const last = pts[pts.length - 1], first = pts[0];
+    const win = pts.filter(p => daysBetween(p.d, last.d) <= 42);   // velocità: retta sulla tendenza delle ultime 6 settimane
+    let slope = 0;
+    if (win.length > 2) {
+      const xs = win.map(p => daysBetween(win[0].d, p.d)), ys = win.map(p => p.t);
+      const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+      const den = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+      slope = den ? xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / den : 0;
+    }
+    const ob = S.body.obiettivo, manca = last.t - ob;
+    let prev = null; if (slope < -0.005 && manca > 0) { prev = dOf(last.d); prev.setDate(prev.getDate() + Math.round(manca / -slope)); }
+    const minimo = pts.reduce((a, b) => b.kg < a.kg ? b : a);
+    return { pts, last, first, slope, manca, prev, minimo, perso: last.t - first.t, avanz: first.t > ob ? Math.max(0, Math.min(1, (first.t - last.t) / (first.t - ob))) : 0 };
+  }
+  const visiteOrd = () => [...S.body.visite].sort((a, b) => a.data < b.data ? -1 : 1);
+  const grassoPct = v => v && v.grassa != null && v.peso ? v.grassa / v.peso * 100 : null;
+  const lastPesata = () => [...S.body.pesate].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.ts || 0) - (b.ts || 0)).slice(-1)[0];
+  function sabatoCorrente() { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return ymd(d); }
+  const serveFoto = () => !fotoList().some(p => p.d >= sabatoCorrente());
+  const settBody = d => Math.floor(daysBetween(S.body.inizio, d) / 7) + 1;
+
+  // grafico: pesate grigie, visite a rombo, tendenza lampone, obiettivo tratteggiato se in scala (SVG largo quanto la scheda)
+  function bodyChart(pts, H, label) {
+    if (pts.length < 2) return '<div class="xs" style="color:var(--paperMuted)">Servono almeno due pesate per il grafico.</div>';
+    const W = 340, pL = 6, pR = 30, pT = 8, pB = 22;
+    const lo0 = Math.min(...pts.map(p => Math.min(p.t, ...p.items.map(i => i.kg)))), hi0 = Math.max(...pts.map(p => Math.max(p.t, ...p.items.map(i => i.kg))));
+    const lo = Math.floor(lo0 * 2) / 2 - 0.25, hi = Math.ceil(hi0 * 2) / 2 + 0.25;
+    const d0 = pts[0].d, span = Math.max(1, daysBetween(d0, pts[pts.length - 1].d));
+    const X = d => pL + daysBetween(d0, d) / span * (W - pL - pR), Y = v => pT + (hi - v) / (hi - lo) * (H - pT - pB);
+    let g = ''; const step = hi - lo > 6 ? 2 : hi - lo > 2.6 ? 1 : 0.5;
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) g += `<line x1="0" x2="${W - pR + 2}" y1="${Y(v)}" y2="${Y(v)}" stroke="#DAD8D2"/><text x="${W - pR + 5}" y="${Y(v) + 4}" font-size="11" font-weight="700" fill="#5B6066">${f1(v, v % 1 ? 1 : 0)}</text>`;
+    const lab = [pts[0], pts[Math.floor(pts.length / 2)], pts[pts.length - 1]];
+    lab.forEach((p, i) => { g += `<text x="${Math.min(W - pR - 30, Math.max(0, X(p.d) - (i === 2 ? 30 : i ? 15 : 0)))}" y="${H - 4}" font-size="11" font-weight="700" fill="#5B6066">${dDM(p.d)}</text>`; });
+    const ob = S.body.obiettivo;
+    if (ob >= lo && ob <= hi) g += `<line x1="0" x2="${W - pR}" y1="${Y(ob)}" y2="${Y(ob)}" stroke="#2F7D4F" stroke-width="2" stroke-dasharray="6 5"/>`;
+    pts.forEach(p => p.items.forEach(it => {
+      g += it.nutr ? `<rect x="${X(p.d) - 5}" y="${Y(it.kg) - 5}" width="10" height="10" transform="rotate(45 ${X(p.d)} ${Y(it.kg)})" fill="#F4F3EF" stroke="${BODY_COL}" stroke-width="2.5"/>` : `<circle cx="${X(p.d)}" cy="${Y(it.kg)}" r="3.5" fill="#B9B6AE"/>`;
+    }));
+    g += `<path d="M${pts.map(p => X(p.d).toFixed(1) + ' ' + Y(p.t).toFixed(1)).join(' L')}" fill="none" stroke="${BODY_COL}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}" style="display:block">${g}</svg>`;
+  }
+
+  // Oggi: riquadro Corpo
+  function renderBodyCard() {
+    const st = bodyStato(); const lp = lastPesata(); const v = visiteOrd(); const lv = v[v.length - 1], pv = v[v.length - 2];
+    const foto = serveFoto(); const sab = new Date().getDay() === 6;
+    if (!st) return `<div class="hero"><div class="hero-band" style="background:${BODY_COL}"></div><div class="hero-in"><div style="font-size:17px;font-weight:800">Ancora nessuna pesata</div><div class="xs" style="color:var(--paperMuted)">Segna il primo peso, oppure carica lo storico da Impostazioni → Corpo.</div><button class="hero-go" style="background:${BODY_COL};color:#fff" data-act="bodypeso">Segna il peso</button></div></div>`;
+    const pc = Math.round(st.avanz * 100);
+    return `<div class="hero"><div class="hero-band" style="background:${BODY_COL}"></div><div class="hero-in">
+      <div class="row hero-top"><span>CORPO · SETTIMANA ${settBody(ymd())}</span><span>DAL ${dDM(S.body.inizio)}</span></div>
+      <div class="row" style="justify-content:space-between;align-items:flex-end">
+        <div><div class="row" style="align-items:baseline;gap:6px"><span class="hero-day" style="color:${BODY_COL};font-size:clamp(64px,20vw,80px)">${f1(st.last.t)}</span><span style="font-size:18px;font-weight:700;color:#3D4247">kg</span></div><div class="xs" style="font-weight:700;color:var(--paperMuted);margin-top:4px">peso di tendenza</div></div>
+        <div style="text-align:right"><div class="num" style="font-size:30px;font-weight:800;color:${st.perso <= 0 ? '#2F7D4F' : '#A0522D'}">${sg(st.perso)}</div><div class="xs" style="font-weight:700;color:var(--paperMuted)">kg dall'inizio<br>${sg(st.slope * 7, 2)} a settimana</div></div>
+      </div>
+      ${bodyChart(st.pts, 90, 'Andamento del peso dall\'inizio del percorso')}
+      <div><div class="row" style="justify-content:space-between;font-size:13px;font-weight:700;color:#3D4247"><span>Obiettivo ${f1(S.body.obiettivo, S.body.obiettivo % 1 ? 1 : 0)} kg · mancano ${f1(Math.max(0, st.manca))}</span><span>${pc}%</span></div>
+        <div style="height:8px;border-radius:4px;background:var(--paperLine);margin-top:6px;overflow:hidden"><div style="width:${pc}%;height:100%;background:${BODY_COL}"></div></div>
+        <div class="xs" style="color:var(--paperMuted);margin-top:6px">${st.prev ? 'Al ritmo di ora: ' + MESI[st.prev.getMonth()] + ' ' + st.prev.getFullYear() : 'Per la previsione serve una tendenza in calo'}${lv && grassoPct(lv) != null ? ' · grasso ' + f1(grassoPct(lv)) + '%' + (pv && grassoPct(pv) != null ? ' (era ' + f1(grassoPct(pv)) + '%)' : '') : ''}</div></div>
+      <div style="border-top:1px solid var(--paperLine);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:14px;font-weight:600;color:#3D4247">${foto ? (sab ? 'È sabato: tocca alla foto della settimana.' : 'Manca la foto di questa settimana (sabato ' + dDM(sabatoCorrente()) + ').') : 'Foto della settimana fatta.'}${lp ? ' Ultima pesata: ' + esc(dayTxt(lp.d)) + ', ' + f1(lp.kg, 2) + ' kg.' : ''}</div>
+        ${foto ? `<button class="hero-go" style="background:${BODY_COL};color:#fff" data-act="bodyfoto">Fai la foto della settimana</button>` : ''}
+        <button class="hero-go" style="${foto ? `background:transparent;border:2px solid ${BODY_COL};color:${BODY_DEEP};height:52px;font-size:17px` : `background:${BODY_COL};color:#fff`}" data-act="bodypeso">Segna il peso</button>
+      </div></div></div>
+      <button class="card row runlink" data-act="bodyprog"><div class="grow" style="text-align:left"><div class="label">Progressi · Corpo</div><div style="font-size:14px;font-weight:700;margin-top:4px">Grafico, prima e dopo, visite del nutrizionista</div></div><span style="font-size:22px;color:var(--sub)">›</span></button>`;
+  }
+
+  // Segna il peso (vista 'peso'): numero grande con +/- 0,05, giorno, nota facoltativa
+  let bp = null;
+  function openPeso(id) {
+    const e = id ? S.body.pesate.find(x => x.id === id) : null; const lp = lastPesata();
+    bp = e ? { id: e.id, kg: e.kg, date: e.d, nota: e.nota || '', notaOpen: !!e.nota } : { kg: lp ? lp.kg : 76, date: ymd(), nota: '', notaOpen: false };
+    view = 'peso'; render(); window.scrollTo({ top: 0 });
+  }
+  function renderPeso() {
+    const st = bodyStato(); const lp = lastPesata(); const today = ymd();
+    const days = [0, 1, 2].map(n => addDays(today, -n)); const other = !days.includes(bp.date);
+    const nt = st ? st.last.t + (1 - Math.exp(-Math.max(0, daysBetween(st.last.d, bp.date)) / 10)) * (bp.kg - st.last.t) : bp.kg;
+    const ref = bp.id ? null : lp; const diff = ref ? bp.kg - ref.kg : null;
+    return `<div class="page runform"><div class="row" style="justify-content:space-between;height:40px"><button class="small sub" data-act="bpcancel" style="font-weight:600;min-height:44px">‹ Annulla</button><span class="xs sub">${bp.id ? 'Modifica pesata' : ''}</span></div>
+      <h1 class="cond" style="font-size:38px;margin:6px 0 16px">${bp.id ? 'Correggi il peso' : 'Segna il peso'}</h1>
+      <div class="rsec"><span class="label">Quando?</span>
+        <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${days.map((d, n) => `<button aria-selected="${bp.date === d}" data-act="bpday" data-v="${d}">${n === 0 ? 'Oggi' : n === 1 ? 'Ieri' : esc(dayTxt(d))}</button>`).join('')}</div>
+        <label class="rf" style="margin-top:4px"><span style="color:var(--sub)">Un altro giorno</span><input type="date" data-bp="date" max="${today}" value="${bp.date}" style="font-family:Inter,system-ui,sans-serif;font-size:17px;font-weight:700;height:48px;background:var(--card);color:var(--text);border-color:var(--line)"></label></div>
+      <div class="rpaper"><div class="hero-band" style="background:${BODY_COL}"></div><div class="rpaper-in">
+        <div class="row hero-top" style="justify-content:space-between;font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--paperMuted)"><span>PESO · ${esc(dayTxt(bp.date).toUpperCase())}</span><span>KG</span></div>
+        <div class="row" style="justify-content:space-between;gap:8px">
+          <button class="bpm" data-act="bppm" data-v="-1" aria-label="Meno 0,05 kg">−</button>
+          <input class="bpnum" data-bp="kg" inputmode="decimal" aria-label="Peso in kg" value="${f1(bp.kg, 2)}" autocomplete="off">
+          <button class="bpm" data-act="bppm" data-v="1" aria-label="Più 0,05 kg">+</button>
+        </div>
+        <div class="xs" style="text-align:center;font-weight:700;color:var(--paperMuted);margin-top:-4px">tocca il numero per scriverlo</div>
+        <div class="hero-stats" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+          <div><span class="num" id="bp-diff" style="color:${diff == null ? 'inherit' : diff <= 0 ? '#2F7D4F' : '#A0522D'}">${diff == null ? '–' : sg(diff, 2)}</span><span>${ref ? 'dall\'ultima (' + f1(ref.kg, 2) + ' · ' + esc(dayTxt(ref.d)) + ')' : 'dall\'ultima'}</span></div>
+          <div><span class="num" id="bp-trend">${st ? f1(st.last.t) + ' → ' + f1(nt) : '–'}</span><span>peso di tendenza</span></div></div>
+        <div style="font-size:14px;line-height:1.35;color:#3D4247">Una pesata sola non dice molto: conta la tendenza, che fa la media delle ultime pesate.</div>
+        ${bp.notaOpen ? `<label class="rf"><span>NOTA (facoltativa)</span><input data-bp="nota" type="text" maxlength="80" value="${esc(bp.nota)}" placeholder="es. cena fuori ieri" style="font-family:Inter,system-ui,sans-serif;font-size:16px;font-weight:600;height:48px"></label>` : `<button data-act="bpnota" style="min-height:44px;border:1px dashed #B9B6AE;border-radius:12px;color:var(--paperMuted);font-weight:700;text-align:left;padding:0 14px">+ nota</button>`}
+        <button class="hero-go" style="background:${BODY_COL};color:#fff" data-act="bpsave">Salva <span id="bp-save">${f1(bp.kg, 2)}</span> kg</button>
+        ${bp.id ? `<button class="btn danger" data-act="bpdel">Elimina questa pesata</button>` : ''}
+      </div></div>
+      <div class="card" style="margin-top:14px;font-size:14px;line-height:1.4;color:var(--soft)"><div class="label" style="margin-bottom:4px">Per pesate confrontabili</div>Appena sveglio, dopo il bagno, prima di mangiare e bere, sempre con la stessa bilancia.</div></div>`;
+  }
+  function bpUpdate() {   // aggiorna i numeri senza ridisegnare (la tastiera resta aperta)
+    const st = bodyStato(); const lp = bp.id ? null : lastPesata();
+    const nt = st ? st.last.t + (1 - Math.exp(-Math.max(0, daysBetween(st.last.d, bp.date)) / 10)) * (bp.kg - st.last.t) : bp.kg;
+    const a = $('#bp-trend'); if (a && st) a.textContent = f1(st.last.t) + ' → ' + f1(nt);
+    const b = $('#bp-diff'); if (b && lp) { const d = bp.kg - lp.kg; b.textContent = sg(d, 2); b.style.color = d <= 0 ? '#2F7D4F' : '#A0522D'; }
+    const c = $('#bp-save'); if (c) c.textContent = f1(bp.kg, 2);
+  }
+  function savePeso() {
+    if (!(bp.kg > 30 && bp.kg < 250)) { toast('Controlla il peso'); return; }
+    if (bp.date > ymd()) { toast('Non puoi segnare un peso nel futuro'); return; }
+    const rec = { id: bp.id || 'p' + Date.now(), d: bp.date, kg: Math.round(bp.kg * 100) / 100, nota: (bp.nota || '').trim(), ts: Date.now() };
+    const old = bp.id && S.body.pesate.find(x => x.id === bp.id); if (old && old.src) rec.src = old.src;
+    S.body.pesate = S.body.pesate.filter(x => x.id !== rec.id).concat(rec);
+    save(); bp = null; view = 'tabs'; render(); window.scrollTo({ top: 0 }); toast('Peso salvato: ' + f1(rec.kg, 2) + ' kg, ' + dayTxt(rec.d));
+  }
+
+  // Foto della settimana (vista 'foto'): fotocamera posteriore dal vivo con la foto precedente in trasparenza
+  let bf = null, camStream = null;
+  function openFoto() { bf = { shot: null, op: 0.4, err: null }; view = 'foto'; render(); window.scrollTo({ top: 0 }); }
+  function stopCam() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
+  async function startCam() {
+    const v = $('#bcam-v'); if (!v || !bf || bf.shot) return;
+    try {
+      if (!camStream) camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1440 }, height: { ideal: 1920 } }, audio: false });
+      if (view !== 'foto' || !bf || bf.shot) { stopCam(); return; }
+      v.srcObject = camStream; await v.play().catch(() => {});
+    } catch (e) { stopCam(); if (bf && !bf.err) { bf.err = 'La fotocamera dal vivo non è disponibile qui: usa "Apri la Fotocamera".'; render(); } }
+  }
+  function shootCam() {
+    const v = $('#bcam-v'); if (!v || !v.videoWidth) { toast('La fotocamera non è pronta'); return; }
+    const vw = v.videoWidth, vh = v.videoHeight, r = 3 / 4;   // stessa inquadratura 3:4 che si vede a schermo
+    let sw = vw, sh = vh, sx = 0, sy = 0; if (vw / vh > r) { sw = vh * r; sx = (vw - sw) / 2; } else { sh = vw / r; sy = (vh - sh) / 2; }
+    const c = document.createElement('canvas'); c.width = 750; c.height = 1000; c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, 750, 1000);
+    bf.shot = c.toDataURL('image/jpeg', 0.72); stopCam(); render();
+  }
+  function renderFoto() {
+    const prev = fotoList().slice(-1)[0]; const pu = prev ? FOTO.url[prev.id] : null;
+    const ops = [[0, 'No'], [0.25, '25%'], [0.4, '40%'], [0.6, '60%']];
+    const ghost = pu ? `<img class="bcam-ghost" src="${pu}" alt="" style="opacity:${bf.op}">` : '';
+    let h = `<div class="page runform"><div class="row" style="justify-content:space-between;height:40px"><button class="small sub" data-act="bfcancel" style="font-weight:600;min-height:44px">‹ Annulla</button><span class="xs sub">SETTIMANA ${settBody(ymd())} · fronte</span></div>
+      <h1 class="cond" style="font-size:38px;margin:6px 0 12px">Foto della settimana</h1>
+      <div class="bcam">${bf.shot ? `<img src="${bf.shot}" alt="Foto appena scattata">` : bf.err ? `<div class="bcam-empty">${esc(bf.err)}</div>` : '<video id="bcam-v" playsinline muted autoplay></video>'}${ghost}
+        ${prev ? `<span class="bcam-tag">sagoma: ${esc(dayTxt(prev.d))}</span>` : `<span class="bcam-tag">prima foto: di fronte, allo specchio</span>`}</div>`;
+    if (pu) h += `<div class="rsec"><span class="label">Quanto si vede la foto di ${esc(dayTxt(prev.d))}</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${ops.map(([o, l]) => `<button aria-selected="${bf.op === o}" data-act="bfop" data-v="${o}">${l}</button>`).join('')}</div></div>`;
+    if (bf.shot) h += `<div class="xs sub" style="margin:12px 4px;line-height:1.4">${pu ? 'Controlla di essere nella stessa posizione della volta scorsa.' : 'Dalla prossima settimana vedrai questa foto in trasparenza.'}</div>
+      <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px"><button class="btn ghost" data-act="bfredo" style="height:56px">Rifai</button><button class="hero-go" style="background:${BODY_COL};color:#fff;height:56px" data-act="bfkeep">Tieni</button></div>`;
+    else h += `<div class="xs sub" style="margin:12px 4px;line-height:1.4">Mettiti dentro la sagoma: stessa distanza dallo specchio, telefono alla stessa altezza, appena sveglio.</div>
+      ${bf.err ? '' : `<button class="bshoot" data-act="bfshoot" aria-label="Scatta"></button>`}
+      <label class="btn ghost" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin-top:10px">Apri la Fotocamera dell'iPhone<input type="file" accept="image/*" capture="environment" data-act="bffile" hidden></label>`;
+    return h + `<div class="xs sub" style="text-align:center;margin-top:12px">La foto resta nell'app e nel backup, non nel Rullino.</div></div>`;
+  }
+
+  // Report del nutrizionista (PDF Nutribook): letto sul telefono con pdf.js (lib/pdfjs), poi schermata di controllo
+  let br = null, pdfLib = null;
+  function loadPdfLib() {
+    if (pdfLib) return pdfLib;
+    pdfLib = new Promise((res, rej) => {
+      const sc = document.createElement('script'); sc.src = 'lib/pdfjs/pdf.min.js';
+      sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js'; res(window.pdfjsLib); };
+      sc.onerror = () => { pdfLib = null; rej(new Error('lib')); };
+      document.head.appendChild(sc);
+    });
+    return pdfLib;
+  }
+  // righe riconosciute dalla posizione (y), colonne dalle date in testa a ogni tabella (x): una casella vuota resta vuota
+  function parseReport(pages) {
+    const MES = { gen: 1, feb: 2, mar: 3, apr: 4, mag: 5, giu: 6, lug: 7, ago: 8, set: 9, ott: 10, nov: 11, dic: 12 };
+    const LAB = {
+      comp: [['peso kg', 'peso'], ['massa magra kg', 'magra'], ['massa grassa kg', 'grassa']],
+      pliche: PLICHE.map(([k]) => [k, k]).concat([['totale', 'totale']]),
+      circ: [['braccio contratto', 'braccioContratto'], ['braccio', 'braccio'], ['torace', 'torace'], ['vita', 'vita'], ['fianchi', 'fianchi'], ['coscia prossimale', 'cosciaProssimale'], ['coscia mediana', 'cosciaMediana'], ['polpaccio', 'polpaccio']]
+    };
+    const RD = /(\d{1,2})\s+(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)\s+(\d{4})/;
+    const out = {}; let sez = null, cols = null;
+    for (const items of pages) {
+      const rows = [];
+      items.filter(it => it.str.trim()).sort((a, b) => b.y - a.y || a.x - b.x).forEach(it => { const r = rows.find(r => Math.abs(r.y - it.y) < 3); if (r) r.items.push(it); else rows.push({ y: it.y, items: [it] }); });
+      for (const r of rows) {
+        r.items.sort((a, b) => a.x - b.x);
+        const low = r.items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (/^dati antropometrici/.test(low)) { sez = 'comp'; continue; }
+        if (/^pliche/.test(low)) { sez = 'pliche'; continue; }
+        if (/^circonferenze/.test(low)) { sez = 'circ'; continue; }
+        const found = [...low.matchAll(new RegExp(RD.source, 'g'))];
+        if (found.length && found.length * 3 >= low.split(' ').length) {
+          const parts = []; let buf = [];
+          for (const it of r.items) { buf.push(it); const m = buf.map(b => b.str).join(' ').toLowerCase().replace(/\s+/g, ' ').trim().match(RD); if (m) { const l = buf[buf.length - 1]; parts.push({ iso: m[3] + '-' + String(MES[m[2]]).padStart(2, '0') + '-' + m[1].padStart(2, '0'), cx: (buf[0].x + l.x + l.w) / 2 }); buf = []; } }
+          if (parts.length) cols = parts; continue;
+        }
+        if (!sez || !cols) continue;
+        const lab = r.items.filter(i => /[a-zà-ù]/i.test(i.str)).map(i => i.str).join(' ').toLowerCase().replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
+        const m0 = LAB[sez].find(([l]) => lab === l || lab.replace(/^\d+\s*/, '') === l); if (!m0) continue;
+        for (const it of r.items) {
+          const s = it.str.trim(); if (/[a-zà-ù]/i.test(s)) continue;
+          const m = s.match(/^(-?\d+(?:[.,]\d+)?)(?:\s*\(([\d.,]+)%\))?$/); if (!m) continue;
+          const cx = it.x + it.w / 2; if (cx < cols[0].cx - 60) continue;
+          let best = cols[0], bd = Infinity; for (const c of cols) { const dd = Math.abs(c.cx - cx); if (dd < bd) { bd = dd; best = c; } }
+          const val = parseFloat(m[1].replace(',', '.'));
+          const V = out[best.iso] || (out[best.iso] = { data: best.iso, pliche: {}, circ: {} });
+          if (sez === 'comp') { if (V[m0[1]] == null) V[m0[1]] = val; } else if (V[sez][m0[1]] == null) V[sez][m0[1]] = val;
+        }
+      }
+    }
+    return Object.values(out).sort((a, b) => a.data < b.data ? -1 : 1);
+  }
+  async function readReport(file) {
+    toast('Leggo il report…');
+    try {
+      const lib = await loadPdfLib();
+      const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      const pages = [];
+      for (let p = 1; p <= doc.numPages; p++) { const tc = await (await doc.getPage(p)).getTextContent(); pages.push(tc.items.map(i => ({ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width }))); }
+      const vis = parseReport(pages);
+      const all = pages.flat().map(i => i.str).join(' '); const m = all.match(/Report\s+.*?\s+del\s+(\d{2}\/\d{2}\/\d{4})/i);
+      const nome = m ? 'Report del ' + m[1] : file.name.replace(/\.pdf$/i, '');
+      if (!vis.length) { const ok = await ask('Non ho trovato le tabelle', 'Il PDF non sembra un report del nutrizionista come quello dell\'11/12. Vuoi scrivere i dati di una visita a mano?', 'Scrivi a mano'); if (ok) openReportManual(); return; }
+      br = { nome, visite: vis, sel: vis.length - 1 }; view = 'report'; render(); window.scrollTo({ top: 0 });
+    } catch (e) { toast('Non riesco a leggere questo PDF'); }
+  }
+  function openReportManual() { br = { nome: 'Visita scritta a mano', manual: true, visite: [{ data: ymd(), pliche: {}, circ: {} }], sel: 0 }; view = 'report'; render(); window.scrollTo({ top: 0 }); }
+  function renderReport() {
+    const v = br.visite[br.sel]; const esiste = d => S.body.visite.some(x => x.data === d);
+    const nNew = br.visite.filter(x => !esiste(x.data)).length, n = br.visite.length;
+    const inp = (path, val) => `<input class="binp" inputmode="decimal" data-br="${path}" value="${val == null ? '' : f1(val, val % 1 ? 1 : 0)}" placeholder="—" autocomplete="off">`;
+    const tb = (title, rows) => `<table class="btab"><thead><tr><th scope="col" style="width:62%">${title}</th><th scope="col">VALORE</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return `<div class="page runform"><div class="row" style="justify-content:space-between;height:40px"><button class="small sub" data-act="brcancel" style="font-weight:600;min-height:44px">‹ Annulla</button></div>
+      <h1 class="cond" style="font-size:38px;margin:6px 0 12px">Controlla il report</h1>
+      <div class="card" style="font-size:14px;line-height:1.4;color:var(--soft)"><b style="color:#fff">${esc(br.nome)}</b><br>${br.manual ? 'Scrivi i valori della visita: le caselle vuote restano vuote.' : `Ho trovato <b style="color:#fff">${n} visit${n === 1 ? 'a' : 'e'}</b>: ${nNew} nuov${nNew === 1 ? 'a' : 'e'}${n - nNew ? ', ' + (n - nNew) + ' da aggiornare' : ''}. Controlla i numeri e correggi se serve. Il PDF è stato letto qui sul telefono.`}</div>
+      ${n > 1 ? `<div class="seg" style="grid-template-columns:repeat(${Math.min(5, n)},minmax(0,1fr));margin-top:12px">${br.visite.map((x, i) => `<button aria-selected="${br.sel === i}" data-act="brsel" data-v="${i}" style="height:52px;line-height:1.15"><span style="display:block;font-weight:800">${dDM(x.data)}</span><span style="display:block;font-size:10px;font-weight:700;color:${esiste(x.data) ? BODY_COL : '#2F7D4F'}">${esiste(x.data) ? 'AGGIORNA' : 'NUOVA'}</span></button>`).join('')}</div>` : ''}
+      <div class="rpaper"><div class="hero-band" style="background:${BODY_COL}"></div><div class="rpaper-in">
+        ${br.manual ? `<label class="rf"><span>GIORNO DELLA VISITA</span><input type="date" data-br="data" max="${ymd()}" value="${v.data}" style="font-family:Inter,system-ui,sans-serif;font-size:17px;height:48px"></label>` : `<div class="label" style="color:var(--paperMuted)">Visita del ${esc(dayTxt(v.data))} ${v.data.slice(0, 4)}</div>`}
+        ${tb('COMPOSIZIONE', `<tr><th scope="row">Peso (kg)</th><td>${inp('peso', v.peso)}</td></tr><tr><th scope="row">Massa magra (kg)</th><td>${inp('magra', v.magra)}</td></tr><tr><th scope="row">Massa grassa (kg)</th><td>${inp('grassa', v.grassa)}</td></tr><tr><th scope="row">Grasso (%)</th><td style="padding-right:12px;font-weight:700" id="br-pct">${f1(grassoPct(v))}</td></tr>`)}
+        ${tb('PLICHE (MM)', PLICHE.map(([k, l]) => `<tr><th scope="row">${l}</th><td>${inp('pliche.' + k, v.pliche[k])}</td></tr>`).join('') + `<tr><th scope="row">Totale</th><td>${inp('pliche.totale', v.pliche.totale)}</td></tr>`)}
+        ${tb('CIRCONFERENZE (CM)', CIRC.map(([k, l]) => `<tr><th scope="row">${l}</th><td>${inp('circ.' + k, v.circ[k])}</td></tr>`).join(''))}
+        <div class="xs" style="color:var(--paperMuted)">Vuoto = non misurato in quella visita.</div>
+      </div></div>
+      <button class="hero-go" style="background:${BODY_COL};color:#fff;margin-top:14px" data-act="brsave">Salva ${n} visit${n === 1 ? 'a' : 'e'}</button></div>`;
+  }
+  function saveReport() {
+    const n = br.visite.length;
+    br.visite.forEach(v => { S.body.visite = S.body.visite.filter(x => x.data !== v.data).concat(JSON.parse(JSON.stringify(v))); });
+    S.ui.bodyA = S.ui.bodyB = null; br = null; save(); view = 'tabs'; S.ui.tab = 'progressi'; S.ui.progTab = 'corpo'; save(); render(); window.scrollTo({ top: 0 });
+    toast(n === 1 ? 'Visita salvata' : n + ' visite salvate');
+  }
+
+  // Progressi → Corpo
+  function renderCorpo() {
+    const st = bodyStato(); const v = visiteOrd(); const fl = fotoList();
+    let h = '';
+    if (!st) h += `<div class="hero" style="margin-top:14px"><div class="hero-band" style="background:${BODY_COL}"></div><div class="hero-in"><b>Ancora nessuna pesata</b><button class="hero-go" style="background:${BODY_COL};color:#fff" data-act="bodypeso">Segna il peso</button></div></div>`;
+    else {
+      const rng = S.ui.bodyRange || 'tutto'; const lim = { mese: 31, tre: 92, tutto: 1e9 }[rng];
+      const pts = st.pts.filter(p => daysBetween(p.d, st.last.d) <= lim);
+      h += `<div class="hero" style="margin-top:14px"><div class="hero-band" style="background:${BODY_COL}"></div><div class="hero-in">
+        <div class="row hero-top"><span>PESO · TENDENZA</span><span>${S.body.pesate.length} PESATE · ${v.length} VISITE</span></div>
+        <div class="row" style="align-items:baseline;gap:6px;flex-wrap:wrap"><span class="hero-day" style="color:${BODY_COL};font-size:64px">${f1(st.last.t)}</span><b style="color:#3D4247">kg</b><b style="color:${st.perso <= 0 ? '#2F7D4F' : '#A0522D'};margin-left:6px">${sg(st.perso)} kg dal ${dDM(st.first.d)}</b></div>
+        <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));background:var(--paperSub)">${[['mese', '1 mese'], ['tre', '3 mesi'], ['tutto', 'Tutto']].map(([k, l]) => `<button aria-selected="${rng === k}" data-act="brange" data-v="${k}" style="${rng === k ? 'background:var(--ink);color:#fff' : 'color:#3D4247'}">${l}</button>`).join('')}</div>
+        ${bodyChart(pts, 200, 'Pesate, tendenza e visite del nutrizionista')}
+        <div class="row xs" style="gap:14px;flex-wrap:wrap;font-weight:600;color:#3D4247"><span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="#B9B6AE"/></svg> pesata</span><span><svg width="16" height="10" aria-hidden="true"><path d="M1 5h14" stroke="${BODY_COL}" stroke-width="3" stroke-linecap="round"/></svg> tendenza</span><span><svg width="12" height="12" aria-hidden="true"><rect x="3" y="3" width="6" height="6" transform="rotate(45 6 6)" fill="none" stroke="${BODY_COL}" stroke-width="2"/></svg> nutrizionista</span></div>
+        <div class="hero-stats" style="grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px">
+          <div><span class="num">${sg(st.slope * 7, 2)}</span><span>kg a settimana</span></div>
+          <div><span class="num">${f1(st.minimo.kg, 2)}</span><span>peso più basso · ${esc(dayTxt(st.minimo.d))}</span></div>
+          <div><span class="num">${f1(Math.max(0, st.manca))} kg</span><span>mancano a ${f1(S.body.obiettivo, S.body.obiettivo % 1 ? 1 : 0)} kg</span></div>
+          <div><span class="num">${st.prev ? MESI[st.prev.getMonth()].slice(0, 3) + ' ' + st.prev.getFullYear() : '–'}</span><span>obiettivo, al ritmo di ora</span></div></div>
+      </div></div>`;
+    }
+    // prima e dopo
+    const all = bodyTrend(bodySerie(true));
+    const kgAt = d => { const p = all.filter(x => x.d <= d).pop(); return p ? p.kg : null; };
+    if (fl.length >= 2 && (!fl.find(p => p.id === S.ui.baP) || !fl.find(p => p.id === S.ui.baD))) { S.ui.baP = fl[0].id; S.ui.baD = fl[fl.length - 1].id; }
+    const P0 = fl.find(p => p.id === S.ui.baP), D0 = fl.find(p => p.id === S.ui.baD); const ba = S.ui.ba ?? 50;
+    const opt = (sel) => fl.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(dayTxt(p.d))}</option>`).join('');
+    h += `<div class="section"><span class="label">Prima e dopo · ${fl.length} foto</span><div class="card" style="display:flex;flex-direction:column;gap:10px">`;
+    if (fl.length >= 2) h += `<div class="bba"><img src="${FOTO.url[P0.id]}" alt="Foto del ${esc(dayTxt(P0.d))}"><img id="ba-top" src="${FOTO.url[D0.id]}" alt="Foto del ${esc(dayTxt(D0.d))}" style="clip-path:inset(0 0 0 ${ba}%)"><span id="ba-line" class="bba-line" style="left:${ba}%"></span><span class="bcam-tag">PRIMA</span><span class="bcam-tag" style="left:auto;right:10px;background:${BODY_COL}">DOPO</span></div>
+        <input class="brng" id="ba-r" type="range" min="0" max="100" value="${ba}" aria-label="Sposta la linea tra prima e dopo">
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+          <label class="bsel"><span>PRIMA</span><select data-bsel="baP">${opt(S.ui.baP)}</select><span>${f1(kgAt(P0.d), 2)} kg</span></label>
+          <label class="bsel"><span>DOPO</span><select data-bsel="baD">${opt(S.ui.baD)}</select><span>${f1(kgAt(D0.d), 2)} kg${kgAt(P0.d) != null && kgAt(D0.d) != null ? ' · ' + sg(kgAt(D0.d) - kgAt(P0.d), 2) : ''}</span></label></div>`;
+    else h += `<div class="small sub" style="line-height:1.4">${fl.length ? 'Serve almeno un\'altra foto per il confronto.' : 'Ancora nessuna foto.'} Fai quella della settimana, o aggiungi quelle che avevi nell'Excel.</div>`;
+    h += `<label class="btn ghost" style="display:flex;align-items:center;justify-content:center;cursor:pointer">+ Aggiungi una foto vecchia<input type="file" accept="image/*" data-act="bfold" hidden></label>
+      ${fl.length ? `<div>${[...fl].reverse().map(p => `<div class="row" style="justify-content:space-between;min-height:48px;border-bottom:1px solid var(--line)"><span>${esc(dayTxt(p.d))}</span><button class="bx" data-act="bfdel" data-v="${p.id}" aria-label="Elimina la foto del ${esc(dayTxt(p.d))}">✕</button></div>`).join('')}</div>` : ''}</div></div>`;
+    // visite
+    h += `<div class="section"><span class="label">Visite del nutrizionista</span>`;
+    if (v.length) {
+      if (!v.find(x => x.data === S.ui.bodyA) || !v.find(x => x.data === S.ui.bodyB)) { S.ui.bodyB = v[v.length - 1].data; S.ui.bodyA = (v[v.length - 2] || v[0]).data; }
+      const A = v.find(x => x.data === S.ui.bodyA), B = v.find(x => x.data === S.ui.bodyB);
+      const vopt = sel => v.map(x => `<option value="${x.data}" ${x.data === sel ? 'selected' : ''}>${dDM(x.data)}/${x.data.slice(2, 4)}</option>`).join('');
+      const kmax = Math.max(1, ...v.map(x => (x.magra || 0) + (x.grassa || 0)));
+      const dp = B.peso != null && A.peso != null ? B.peso - A.peso : null, dg = B.grassa != null && A.grassa != null ? B.grassa - A.grassa : null, dm = B.magra != null && A.magra != null ? B.magra - A.magra : null;
+      const msg = dp == null || dg == null || dm == null ? 'confronto' : dp < -0.05 ? (Math.abs(dm) < 0.3 ? 'il peso perso è tutto grasso, muscoli mantenuti' : dm < 0 ? 'hai perso grasso e un po\' di massa magra' : 'hai perso grasso e messo massa magra') : dp > 0.05 ? (dg > 0 ? 'il peso è salito, soprattutto di grasso' : 'il peso è salito, soprattutto di massa magra') : 'peso stabile';
+      const row = (lab, a, b, n = 1) => { const dd = a != null && b != null ? b - a : null; return `<tr><th scope="row">${lab}</th><td>${f1(a, n)}</td><td style="font-weight:700">${f1(b, n)}</td><td style="font-weight:800;color:${dd != null && dd < 0 ? '#2F7D4F' : 'var(--paperMuted)'}">${sg(dd, n)}</td></tr>`; };
+      const th = (t) => `<thead><tr><th scope="col" style="width:46%">${t}</th><th scope="col">${dDM(A.data)}</th><th scope="col">${dDM(B.data)}</th><th scope="col">DIFF.</th></tr></thead>`;
+      h += `<div class="rpaper" style="margin-top:0"><div class="rpaper-in">
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><label class="bsel light"><span>DA</span><select data-bsel="bodyA">${vopt(S.ui.bodyA)}</select></label><label class="bsel light"><span>A</span><select data-bsel="bodyB">${vopt(S.ui.bodyB)}</select></label></div>
+        <div style="background:#fff;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><b style="font-size:15px">Dal ${dDM(A.data)} al ${dDM(B.data)}: ${msg}</b>
+          <div class="hero-stats" style="border:0;padding:0"><div><span class="num">${sg(dp)}</span><span>kg di peso</span></div><div><span class="num" style="color:${BODY_COL}">${sg(dg)}</span><span>kg di grasso</span></div><div><span class="num" style="color:${dm == null || dm >= -0.2 ? '#2F7D4F' : '#A0522D'}">${sg(dm)}</span><span>kg di magra</span></div></div></div>
+        <div class="bbars">${v.map(x => `<div><span class="num" style="color:${BODY_COL}">${grassoPct(x) != null ? f1(grassoPct(x)) + '%' : '–'}</span><b><i style="height:${Math.round((x.grassa || 0) / kmax * 150)}px;background:${BODY_COL}"></i><i style="height:${Math.round((x.magra || 0) / kmax * 150)}px;background:#5B6066"></i></b><span>${dDM(x.data)}</span></div>`).join('')}</div>
+        <div class="row xs" style="gap:14px;flex-wrap:wrap;font-weight:600;color:#3D4247"><span><svg width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="3" fill="${BODY_COL}"/></svg> massa grassa (% sopra)</span><span><svg width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="3" fill="#5B6066"/></svg> massa magra</span></div>
+        <table class="btab">${th('CIRCONFERENZE (CM)')}<tbody>${CIRC.map(([k, l]) => row(l, A.circ[k], B.circ[k])).join('')}</tbody></table>
+        <table class="btab">${th('PLICHE (MM)')}<tbody>${PLICHE.map(([k, l]) => row(l, A.pliche[k], B.pliche[k])).join('')}${row('<b>Totale</b>', A.pliche.totale, B.pliche.totale, 0)}</tbody></table>
+        <button class="small" data-act="bvdel" data-v="${B.data}" style="align-self:flex-start;color:var(--paperMuted);text-decoration:underline;min-height:40px">Elimina la visita del ${dDM(B.data)}</button>
+      </div></div>`;
+    } else h += `<div class="card small sub" style="line-height:1.4">Carica il PDF del report del nutrizionista: dentro c'è anche lo storico delle visite precedenti.</div>`;
+    h += `<label class="hero-go" style="background:${BODY_COL};color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-top:10px">Carica il report del nutrizionista<input type="file" accept="application/pdf,.pdf" data-act="bpdf" hidden></label>
+      <button class="btn ghost" data-act="bmanual" style="margin-top:8px">Scrivi una visita a mano</button></div>`;
+    // pesate
+    const pes = [...S.body.pesate].sort((a, b) => a.d > b.d ? -1 : a.d < b.d ? 1 : (b.ts || 0) - (a.ts || 0));
+    h += `<div class="section"><span class="label">Pesate · tocca per correggere</span><div class="card" style="padding:4px 16px">${pes.length ? pes.slice(0, S.ui.bodyAll ? 999 : 12).map(p => `<button class="row" data-act="bpedit" data-v="${p.id}" style="width:100%;justify-content:space-between;min-height:48px;border-bottom:1px solid var(--line);text-align:left"><span class="grow">${esc(dayTxt(p.d))}${p.nota ? ' · <span class="sub">' + esc(p.nota) + '</span>' : ''}</span><span class="num" style="font-size:22px;font-weight:800">${f1(p.kg, 2)}</span></button>`).join('') : '<div class="small sub" style="padding:12px 0">Nessuna pesata.</div>'}
+      ${pes.length > 12 && !S.ui.bodyAll ? `<button class="small sub" data-act="bodyall" style="min-height:44px;text-decoration:underline">Mostra tutte (${pes.length})</button>` : ''}</div></div>`;
+    return h;
+  }
+  function exportBodyCSV() {
+    const rows = [['Data', 'Peso kg', 'Fonte', 'Nota', 'Massa magra kg', 'Massa grassa kg', 'Grasso %', 'Vita cm', 'Totale pliche mm']];
+    const ev = [...S.body.pesate.map(p => ({ d: p.d, kg: p.kg, f: 'casa', n: p.nota || '' })), ...S.body.visite.map(v => ({ d: v.data, kg: v.peso, f: 'nutrizionista', v }))].sort((a, b) => a.d < b.d ? -1 : 1);
+    const cn = (x, n = 1) => x == null || isNaN(x) ? '' : f1(x, n);
+    for (const e of ev) rows.push([e.d.split('-').reverse().join('/'), cn(e.kg, 2), e.f, e.n || '', e.v ? cn(e.v.magra) : '', e.v ? cn(e.v.grassa) : '', e.v ? cn(grassoPct(e.v)) : '', e.v ? cn(e.v.circ.vita) : '', e.v ? cn(e.v.pliche.totale, 0) : '']);
+    download('app-palestra-corpo-' + ymd() + '.csv', '﻿' + rows.map(r => r.map(x => '"' + String(x ?? '').replace(/"/g, '""') + '"').join(';')).join('\n'), 'text/csv');
+  }
+
   // ---------- PROGRAMMI ----------
   function renderProgrammi() {
     const nw = nextWorkout();
@@ -1344,7 +1728,8 @@
   function renderProgressi() {
     const tab = S.ui.progTab || 'pano';
     let h = `<div class="page"><h1 class="cond page-title">Progressi</h1>
-      <div role="tablist" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button role="tab" aria-selected="${tab === 'pano'}" data-act="progtab" data-v="pano">Panoramica</button><button role="tab" aria-selected="${tab === 'ex'}" data-act="progtab" data-v="ex">Esercizi</button></div>`;
+      <div role="tablist" class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))"><button role="tab" aria-selected="${tab === 'pano'}" data-act="progtab" data-v="pano">Panoramica</button><button role="tab" aria-selected="${tab === 'ex'}" data-act="progtab" data-v="ex">Esercizi</button><button role="tab" aria-selected="${tab === 'corpo'}" data-act="progtab" data-v="corpo">Corpo</button></div>`;
+    if (tab === 'corpo') return h + renderCorpo() + '</div>';
     if (S.gyms.length > 1) h += `<div class="xs sub" style="margin:10px 4px 0">📍 Record e confronti della ${esc(curGym().name)}: in ogni palestra si riparte da zero.</div>`;
     h += tab === 'ex' ? renderEsercizi() : renderPanoramica();
     return h + '</div>';
@@ -1391,7 +1776,7 @@
       const best = bestOf(list); const lastP = list[list.length - 1]; const ex = lastP.ex;
       h += `<button class="state done" data-act="exstat" data-v="${esc(k)}" style="width:100%;text-align:left;color:#fff;min-height:56px"><span class="grow"><span style="font-weight:600">${esc(exName(sl.ex))}</span><br><span class="xs sub">${esc(sl.range)} rip · ultima ${wtx(ex, lastP.sets[0].w)} × ${lastP.sets[0].r}</span></span><span class="num" style="font-size:22px"><span style="color:var(--gold)">●</span> ${wtx(ex, best.w)} × ${best.r}</span></button>`;
     }
-    h += `</div></div><div class="section"><div class="state todo" style="min-height:56px"><span class="grow small">Peso, misure, foto e statistiche avanzate arrivano nelle prossime versioni.</span></div></div>`;
+    h += `</div></div><div class="section"><div class="state todo" style="min-height:56px"><span class="grow small">Le statistiche avanzate arrivano nelle prossime versioni. Peso, foto e visite sono nella scheda Corpo.</span></div></div>`;
     return h;
   }
   function exStat(k) {
@@ -1425,8 +1810,15 @@
         <label class="btn ghost" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Carica lo storico della corsa<input type="file" accept="application/json,.json" data-act="import" hidden></label>
         <button class="btn ghost" data-act="runcsv">Esporta le corse per Excel (CSV)</button>
       </div></div>
+      <div class="section"><span class="label">Corpo</span><div class="card" style="padding:4px 16px">
+        <button class="setting" data-act="bodyob" style="width:100%;text-align:left"><div class="grow"><div style="font-weight:600">Obiettivo</div><div class="xs sub">Peso da raggiungere</div></div><span class="num" style="font-size:22px">${fmt(S.body.obiettivo)} kg</span></button>
+        <label class="setting" style="width:100%"><div class="grow"><div style="font-weight:600">Inizio del percorso</div><div class="xs sub">Il grafico e la tendenza partono da qui</div></div><input type="date" data-bset="inizio" value="${S.body.inizio}" max="${ymd()}" style="background:transparent;color:#fff;border:1px solid var(--line);border-radius:10px;height:40px;padding:0 8px;font:inherit;font-weight:700"></label>
+        <div class="small sub" style="padding:10px 0">${S.body.pesate.length} pesate${S.body.pesate.some(p => p.src === 'excel') ? ' (' + S.body.pesate.filter(p => p.src === 'excel').length + ' dall\'Excel)' : ''} · ${fotoList().length} foto · ${S.body.visite.length} visite. Lo storico dell'Excel si carica una volta sola dal file che ti prepara Claude.</div>
+        <label class="btn ghost" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin-bottom:10px">Carica lo storico del peso<input type="file" accept="application/json,.json" data-act="import" hidden></label>
+        <button class="btn ghost" data-act="bodycsv" style="margin-bottom:12px">Esporta peso e visite per Excel (CSV)</button>
+      </div></div>
       <div class="section"><span class="label">Backup dei dati</span><div class="card" style="display:flex;flex-direction:column;gap:10px">
-        <div class="small sub">I dati (palestra e corsa) restano su questo iPhone. Fai un backup ogni tanto e salvalo su Google Drive o sul PC: se cambi telefono lo reimporti da qui.</div>
+        <div class="small sub">I dati (palestra, corsa e corpo, foto comprese) restano su questo iPhone. Fai un backup ogni tanto e salvalo su Google Drive o sul PC: se cambi telefono lo reimporti da qui.</div>
         <button class="btn" data-act="export">Esporta backup</button>
         <button class="btn ghost" data-act="csv">Esporta per Excel (CSV)</button>
         <label class="btn ghost" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Ripristina da un backup<input type="file" accept="application/json,.json" data-act="import" hidden></label>
@@ -1990,6 +2382,32 @@
         last.ankleMorning = v; save(); render(); toast(v === 'ok' ? 'Bene: caviglia ok' : v === 'fa' ? 'Segnato: consigliato 1 giorno di pausa' : 'Segnato: consigliati almeno 2 giorni di pausa'); break;
       }
       case 'runcsv': exportRunCSV(); break;
+      // corpo (2.3)
+      case 'bodypeso': openPeso(); break;
+      case 'bodyfoto': unlockAudio(); openFoto(); break;
+      case 'bodyprog': S.ui.tab = 'progressi'; S.ui.progTab = 'corpo'; save(); render(); window.scrollTo({ top: 0 }); break;
+      case 'bodyall': S.ui.bodyAll = true; render(); break;
+      case 'bodycsv': exportBodyCSV(); break;
+      case 'bodyob': { const n = await promptNum('Obiettivo in kg', S.body.obiettivo); if (n && n > 30) { S.body.obiettivo = n; save(); render(); } break; }
+      case 'bpday': bp.date = v; render(); break;
+      case 'bppm': bp.kg = Math.round((bp.kg + 0.05 * (+v)) * 100) / 100; render(); break;
+      case 'bpnota': bp.notaOpen = true; render(); setTimeout(() => { const i = $('[data-bp=nota]'); if (i) i.focus(); }, 30); break;
+      case 'bpsave': savePeso(); break;
+      case 'bpcancel': bp = null; view = 'tabs'; render(); window.scrollTo({ top: 0 }); break;
+      case 'bpedit': openPeso(v); break;
+      case 'bpdel': if (await ask('Eliminare questa pesata?', f1(bp.kg, 2) + ' kg, ' + dayTxt(bp.date), 'Elimina', true)) { S.body.pesate = S.body.pesate.filter(x => x.id !== bp.id); bp = null; view = 'tabs'; save(); render(); toast('Pesata eliminata'); } break;
+      case 'bfcancel': stopCam(); bf = null; view = 'tabs'; render(); window.scrollTo({ top: 0 }); break;
+      case 'bfop': { bf.op = +v; const g = $('.bcam-ghost'); if (g) g.style.opacity = v; document.querySelectorAll('[data-act=bfop]').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); break; }
+      case 'bfshoot': shootCam(); break;
+      case 'bfredo': bf.shot = null; bf.err = null; render(); break;
+      case 'bfkeep': addFoto(ymd(), bf.shot); bf = null; view = 'tabs'; S.ui.baP = S.ui.baD = null; save(); render(); window.scrollTo({ top: 0 }); toast('Foto della settimana salvata'); break;
+      case 'bfdel': { const p = S.body.foto.find(x => x.id === v); if (p && await ask('Eliminare la foto?', 'Foto del ' + dayTxt(p.d) + '.', 'Elimina', true)) { S.body.foto = S.body.foto.filter(x => x.id !== v); fotoDel(v); save(); render(); } break; }
+      case 'brange': S.ui.bodyRange = v; save(); render(); break;
+      case 'brsel': br.sel = +v; render(); break;
+      case 'brsave': saveReport(); break;
+      case 'brcancel': br = null; view = 'tabs'; render(); window.scrollTo({ top: 0 }); break;
+      case 'bmanual': openReportManual(); break;
+      case 'bvdel': if (await ask('Eliminare la visita?', 'Visita del ' + dayTxt(v) + '.', 'Elimina', true)) { S.body.visite = S.body.visite.filter(x => x.data !== v); S.ui.bodyA = S.ui.bodyB = null; save(); render(); } break;
       case 'pweek': S.ui.progWeek = +v; save(); render(); break;
       case 'dayinfo': dayInfo(+el.dataset.w, +el.dataset.d); break;
       case 'gympick': gymSheet(''); break;
@@ -1997,7 +2415,7 @@
       case 'exstat': exStat(v); break;
       case 'setting': S.settings[v] = v === 'vibe' ? S.settings.vibe === false : !S.settings[v]; save(); render(); if (v === 'sound' && S.settings.sound) { unlockAudio(); setTimeout(() => play('warn'), 150); } break;
       case 'testalert': unlockAudio(); setTimeout(alertEnd, 200); break;
-      case 'export': download('app-palestra-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'app-palestra', version: VERSION, savedAt: new Date().toISOString(), state: S }), 'application/json'); S.lastBackup = Date.now(); save(); render(); break;
+      case 'export': { const photos = fotoList().map(p => ({ id: p.id, d: p.d, url: FOTO.url[p.id] })); download('app-palestra-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'app-palestra', version: VERSION, savedAt: new Date().toISOString(), state: S, photos }), 'application/json'); S.lastBackup = Date.now(); save(); render(); break; }
       case 'csv': exportCSV(); break;
       case 'update': {
         toast('Scarico l\'ultima versione…');
@@ -2017,7 +2435,7 @@
       }
       case 'bw': { const n = await promptNum('Peso corporeo in kg', S.settings.bw); if (n) { S.settings.bw = n; save(); render(); } break; }
       case 'reset':
-        if (await ask('Azzerare tutto?', 'Cancello tutti i dati registrati nell\'app e riparto dallo storico dell\'Excel. Prima conviene esportare un backup.', 'Azzera tutto', true)) { const runX = ((S.run && S.run.log) || []).filter(e => e.src === 'excel'); S = freshState({ program: S.program, catalog: S.catalog, history: S.sessions.filter(x => x.src === 'excel') }); S.run = { log: runX }; bindData(); save(); render(); toast('Dati azzerati'); }
+        if (await ask('Azzerare tutto?', 'Cancello tutti i dati registrati nell\'app e riparto dallo storico dell\'Excel. Prima conviene esportare un backup.', 'Azzera tutto', true)) { const runX = ((S.run && S.run.log) || []).filter(e => e.src === 'excel'); const keepBody = S.body; S = freshState({ program: S.program, catalog: S.catalog, history: S.sessions.filter(x => x.src === 'excel') }); S.run = { log: runX }; S.body = keepBody; bindData(); save(); render(); toast('Dati azzerati'); }
         break;
       // allenamento
       case 'slot': goSlot(+v); break;
@@ -2361,6 +2779,9 @@
       else { const n = numOrNull(el.value); if (k.startsWith('blk')) rd.blk[+k.slice(3)] = n; else rd[k] = n; }
       rdUpdateCalc(); return;
     }
+    if (el.dataset.bp && bp) { if (el.dataset.bp === 'nota') bp.nota = el.value; else if (el.dataset.bp === 'kg') { const n = numOrNull(el.value); if (n) { bp.kg = n; bpUpdate(); } } return; }
+    if (el.dataset.br && br && el.dataset.br !== 'data') { const v = br.visite[br.sel]; const [a, b] = el.dataset.br.split('.'); const n = numOrNull(el.value); if (b) v[a][b] = n; else v[a] = n; const p = $('#br-pct'); if (p) p.textContent = f1(grassoPct(v)); return; }
+    if (el.id === 'ba-r') { S.ui.ba = +el.value; const t = $('#ba-top'), l = $('#ba-line'); if (t) t.style.clipPath = 'inset(0 0 0 ' + el.value + '%)'; if (l) l.style.left = el.value + '%'; return; }
     if (!el.dataset.edit || !draft) return;
     const x = draft.entries[el.dataset.si].sets[+el.dataset.i];
     const n = numOrNull(el.value);
@@ -2372,12 +2793,42 @@
       if (el.value && el.value <= ymd()) rd.date = el.value; else if (el.value > ymd()) toast('Non puoi segnare una corsa nel futuro');
       const y = window.scrollY; render(); window.scrollTo({ top: y }); return;
     }
+    if (el.dataset.bp === 'date' && bp) { if (el.value && el.value <= ymd()) bp.date = el.value; else if (el.value > ymd()) toast('Non puoi segnare un peso nel futuro'); render(); return; }
+    if (el.dataset.bp === 'kg' && bp) { const n = numOrNull(el.value); if (n) bp.kg = Math.round(n * 100) / 100; render(); return; }
+    if (el.dataset.br === 'data' && br) { if (el.value) br.visite[br.sel].data = el.value; return; }
+    if (el.dataset.bsel) { S.ui[el.dataset.bsel] = el.value; save(); render(); return; }
+    if (el.dataset.bset === 'inizio') { if (el.value) { S.body.inizio = el.value; save(); render(); } return; }
+    if (['bffile', 'bfold', 'bpdf'].includes(el.dataset.act) && el.files[0]) {
+      const file = el.files[0]; const a = el.dataset.act; el.value = '';
+      if (a === 'bpdf') { readReport(file); return; }
+      shrinkImg(file).then(url => {
+        if (a === 'bffile') { stopCam(); bf.shot = url; render(); return; }
+        const guess = file.lastModified ? ymd(new Date(file.lastModified)) : ymd();
+        sheet(`<h3>Di che giorno è questa foto?</h3><img src="${url}" alt="" style="display:block;width:120px;border-radius:12px;margin:0 auto 12px"><input type="date" id="old-d" max="${ymd()}" value="${guess > ymd() ? ymd() : guess}" style="width:100%;height:50px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:#fff;font:inherit;font-size:17px;padding:0 12px"><div style="height:10px"></div><button class="btn" id="old-ok">Aggiungi</button>`,
+          sc => { $('#old-ok', sc).addEventListener('click', () => { const dd = $('#old-d', sc).value || ymd(); addFoto(dd, url); closeSheet(); render(); toast('Foto del ' + dayTxt(dd) + ' aggiunta'); }); });
+      }).catch(() => toast('Non riesco ad aprire la foto'));
+      return;
+    }
     if (el.dataset.act !== 'import' || !el.files[0]) return;
     const r = new FileReader();
     r.onload = () => {
       try {
         const d = JSON.parse(r.result);
-        if (d.app !== 'app-palestra' || (!d.state && !d.seed && !d.run)) throw new Error('file non valido');
+        if (d.app !== 'app-palestra' || (!d.state && !d.seed && !d.run && !d.body)) throw new Error('file non valido');
+        if (d.kind === 'corpo-storico' && d.body) {   // 2.3: pesate (e visite) dall'Excel del percorso dimagrimento (file privato)
+          if (!S) { toast('Prima carica il file dei dati della palestra'); return; }
+          const pes = d.body.pesate || [], vis = d.body.visite || [], ph = d.body.foto || [];
+          const nEx = S.body.pesate.filter(p => p.src === 'excel').length;
+          ask('Caricare lo storico del peso?', pes.length + ' pesate' + (pes.length ? ' (dal ' + dayTxt(pes[0].d) + ' al ' + dayTxt(pes[pes.length - 1].d) + ')' : '') + (vis.length ? ', ' + vis.length + ' visite' : '') + (ph.length ? ', ' + ph.length + ' foto' : '') + '.' + (nEx ? ' Sostituisco le ' + nEx + ' pesate importate prima.' : '') + ' Quello che hai segnato nell\'app resta.', 'Carica').then(ok => {
+            if (!ok) return;
+            S.body.pesate = S.body.pesate.filter(p => p.src !== 'excel').concat(pes.map(p => Object.assign({}, p, { src: 'excel' })));
+            vis.forEach(v => { if (!S.body.visite.some(x => x.data === v.data)) S.body.visite.push(v); });
+            ph.forEach(p => { if (!S.body.foto.some(x => x.d === p.d)) addFoto(p.d, p.url); });
+            if (d.body.inizio) S.body.inizio = d.body.inizio; if (d.body.obiettivo) S.body.obiettivo = d.body.obiettivo;
+            save(); render(); toast('Storico del peso caricato');
+          });
+          return;
+        }
         if (d.kind === 'corsa-storico' && d.run) {   // 2.2: storico della corsa dall'Excel (file privato)
           if (!S) { toast('Prima carica il file dei dati della palestra'); return; }
           const nEx = S.run.log.filter(e => e.src === 'excel').length, nApp = S.run.log.filter(e => !e.src).length;
@@ -2389,13 +2840,14 @@
           return;
         }
         if (d.seed) {
-          const go = () => { const keepRun = S && S.run; S = freshState(d.seed); if (keepRun) S.run = keepRun; bindData(); save(); render(); toast('Dati caricati'); };
+          const go = () => { const keepRun = S && S.run, keepBody = S && S.body; S = freshState(d.seed); if (keepRun) S.run = keepRun; if (keepBody) S.body = keepBody; bindData(); save(); render(); toast('Dati caricati'); };
           if (!S) { go(); return; }
           ask('Ricaricare i dati iniziali?', 'Sostituisco tutto con il programma e lo storico del file. Prima conviene esportare un backup.', 'Ricarica', true).then(ok => { if (ok) go(); });
           return;
         }
-        if (!S) { S = d.state; bindData(); save(); render(); toast('Backup ripristinato'); return; }
-        ask('Ripristinare il backup?', 'Sostituisco i dati attuali con quelli del backup del ' + new Date(d.savedAt).toLocaleDateString('it-IT') + '.', 'Ripristina').then(ok => { if (!ok) return; S = d.state; bindData(); save(); render(); toast('Backup ripristinato'); });
+        const putPhotos = () => { if (Array.isArray(d.photos)) { fotoClear(); d.photos.forEach(p => fotoPut(p)); } };
+        if (!S) { S = d.state; putPhotos(); bindData(); save(); render(); toast('Backup ripristinato'); return; }
+        ask('Ripristinare il backup?', 'Sostituisco i dati attuali con quelli del backup del ' + new Date(d.savedAt).toLocaleDateString('it-IT') + '.', 'Ripristina').then(ok => { if (!ok) return; S = d.state; putPhotos(); bindData(); save(); render(); toast('Backup ripristinato'); });
       } catch (err) { toast('Questo file non è un backup dell\'app'); }
     };
     r.readAsText(el.files[0]);
@@ -2425,6 +2877,7 @@
     S.fix172 = true; save();
   }
   render();
+  fotoOpen().then(fotoLoadAll).then(list => { if (S && list.length) render(); });
   if (S && activeSession() && activeSession().rest) ensureTick();
   // cronometro dell'allenamento: aggiorna solo il numero, ogni secondo
   setInterval(() => { const s = S && activeSession(); if (!s) return; for (const id of ['#wo-clock', '#live-clock', '#oggi-clock']) { const el = $(id); if (el) el.textContent = clockTxt(Date.now() - s.startedAt); } }, 1000);
