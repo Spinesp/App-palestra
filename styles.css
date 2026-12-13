@@ -435,3 +435,11 @@ button.note{width:100%;text-align:left;color:inherit}
 .rprog i{display:block;height:100%;background:#2E7F8C}
 .rrow{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:8px 0;border-top:1px solid #2A2D30}
 .rrow:first-child{border-top:none}
+
+/* 2.2.2 · Corsa: scelta del giorno */
+.seg.rdays{grid-template-columns:repeat(4,minmax(0,1fr))}
+.seg.rdays button{height:48px;font-size:15px}
+.rdother{display:flex;align-items:center;gap:12px;margin-top:8px}
+.rdother>span{font-size:14px;font-weight:600;color:var(--sub);white-space:nowrap}
+.rdother .rdate{flex:1;min-height:48px;height:48px}
+.rdother.on .rdate{border-color:var(--paper);background:var(--paper);color:var(--bg)}

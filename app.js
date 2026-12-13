@@ -1,10 +1,10 @@
-/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto) */
+/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto; 2.2.2 scelta del giorno) */
 (function () {
   'use strict';
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '2.2.1';
+  const VERSION = '2.2.2';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -1105,7 +1105,12 @@
     let h = `<div class="page runform"><div class="row" style="justify-content:space-between;height:40px"><button class="small sub" data-act="runcancel" style="font-weight:600;min-height:44px">‹ Annulla</button><span class="xs sub">${editing ? 'Modifica corsa' : ''}</span></div>
       <div class="label" style="color:var(--sub)">${rd.sess ? `Seduta ${esc(rd.sess)} · ${esc(schemaTxt(p))}` : `Corsa continua · ${p.run}'`}</div>
       <h1 class="cond" style="font-size:38px;margin:6px 0 16px">Com'è andata?</h1>
-      <div class="rsec"><span class="label">Giorno</span><input type="date" class="rdate" data-rf="date" value="${esc(rd.date)}" max="${ymd()}"></div>
+      <div class="rsec"><span class="label">Quando l'hai fatta?</span>${(() => {
+        const days = [0, 1, 2, 3].map(n => addDays(ymd(), -n)); const other = !days.includes(rd.date);
+        return `<div class="seg rdays">${days.map((d, n) => `<button aria-selected="${rd.date === d}" data-act="rf" data-k="date" data-v="${d}">${n === 0 ? 'Oggi' : n === 1 ? 'Ieri' : esc(dayTxt(d))}</button>`).join('')}</div>
+        <label class="rdother${other ? ' on' : ''}"><span>${other ? 'Giorno scelto' : 'Un altro giorno'}</span><input type="date" class="rdate" data-rf="date" value="${esc(rd.date)}" max="${ymd()}"></label>
+        <div class="xs sub" style="margin-top:6px">Segnata il <b style="color:var(--text)">${esc(dayTxt(rd.date))}</b>${rd.date !== ymd() ? ': puoi registrarla anche giorni dopo.' : '.'}</div>`;
+      })()}</div>
       <div class="rsec"><span class="label">L'hai completata?</span>${seg('status', [['done', p.walk ? 'Sì, tutta' : `Sì, tutti i ${p.run}'`], ['stopped', 'Mi sono fermato']])}
       ${rd.status === 'stopped' ? `<div class="card row" style="margin-top:8px"><div class="grow"><div style="font-weight:700">${p.walk ? 'Intervalli fatti' : 'Minuti corsi'}</div><div class="xs sub">${rd.sess ? `La ${esc(rd.sess)} resta da rifare` : 'Si riprova la stessa durata'}</div></div>
         <button class="rstep" data-act="rfstep" data-v="-1" aria-label="Uno in meno">−</button><span class="num" style="font-size:28px;min-width:64px;text-align:center">${p.walk ? `${rd.doneReps} di ${p.reps}` : `${rd.doneMin}'`}</span><button class="rstep" data-act="rfstep" data-v="1" aria-label="Uno in più">+</button></div>` : ''}</div>
@@ -2343,7 +2348,8 @@
     const el = e.target;
     if (el.dataset.rf && rd) {   // 2.2: modulo "Com'è andata"
       const k = el.dataset.rf;
-      if (k === 'date' || k === 'note') rd[k] = el.value;
+      if (k === 'note') rd[k] = el.value;
+      else if (k === 'date') { if (el.value && el.value <= ymd()) rd.date = el.value; }
       else { const n = numOrNull(el.value); if (k.startsWith('blk')) rd.blk[+k.slice(3)] = n; else rd[k] = n; }
       rdUpdateCalc(); return;
     }
@@ -2354,6 +2360,10 @@
   });
   document.addEventListener('change', e => {
     const el = e.target;
+    if (el.dataset.rf === 'date' && rd) {   // 2.2.2: su iPhone il selettore della data può mandare solo "change"
+      if (el.value && el.value <= ymd()) rd.date = el.value; else if (el.value > ymd()) toast('Non puoi segnare una corsa nel futuro');
+      const y = window.scrollY; render(); window.scrollTo({ top: y }); return;
+    }
     if (el.dataset.act !== 'import' || !el.files[0]) return;
     const r = new FileReader();
     r.onload = () => {
