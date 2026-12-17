@@ -4,7 +4,7 @@
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '2.3.0';
+  const VERSION = '2.3.1';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -1883,7 +1883,7 @@
         <button class="iconbtn" aria-label="Altre opzioni" data-act="exmenu">${ICON.more}</button></div></div>`;
     if (en.sub) h += `<div class="tag" style="margin-top:8px">Sostituisce ${esc(exName(slot.ex))}</div>`;
     if (slot.group) h += renderSSGuide(s, day, si);
-    if (slot.tech) h += `<div class="tag" style="margin-top:8px;background:#24272A;color:#D8D6D0">Ultima serie: ${TECH[slot.tech]}</div>`;
+    if (slot.tech) h += techBanner(slot, en);
 
     // note
     const cat = CAT[ex] || {};
@@ -1997,6 +1997,7 @@
       const pl = platesFor(ex, x.w); const pv = i > 0 ? platesFor(ex, en.sets[i - 1].w) : null; const d = pl && pv ? +(pl.side - pv.side).toFixed(2) : null;
       next = `<span class="xs">POI · ${esc(shortName(exName(ex)).toUpperCase())} · SERIE ${i + 1} DI ${en.sets.length}${i + 1 === en.sets.length ? ' (ULTIMA)' : ''}</span><span class="num nx">${wtx(ex, x.w)}${x.w ? `<small> ${isAssisted(ex) ? 'kg aiuto' : 'kg'}</small>` : ''} × ${x.r ?? '–'}</span>
         <span class="small" style="color:var(--paperMuted)">${ls ? 'Ultima volta ' + wtx(ex, ls.w) + ' × ' + ls.r : 'Prima volta qui'}${d != null ? ' · ' + (d === 0 ? 'dischi: non toccare niente' : (d > 0 ? 'aggiungi ' : 'togli ') + fmt(Math.abs(d)) + (pl.c.mult === 1 ? '' : ' per lato')) : ''}</span>
+        ${slot.tech && i === slot.sets - 1 ? `<span class="small" style="color:var(--dayDeep);font-weight:800">⚡ Dopo questa serie: subito ${TECH_SHORT[slot.tech].toLowerCase()}</span>` : ''}
         <button class="ready" data-act="ready">Sono pronto · serie ${i + 1}</button>`; }
     else if (en.tech && !en.tech.done) next = `<span class="xs">POI</span><span class="nx2">${TECH[en.tech.type]}</span>`;
     else { const n = nextIncomplete(s, si); next = n != null ? `<span class="xs">POI · ${S.settings.autoAdvance ? 'SI PASSA DA SOLI A' : 'PROSSIMO'}</span><span class="nx2">${esc(exName((s.entries[n] && s.entries[n].sub) || day.slots[n].ex))}</span>` : `<span class="xs">POI</span><span class="nx2">Fine allenamento</span>`; }
@@ -2101,7 +2102,8 @@
     const assist = asst ? `<div class="assist"><span>Carico effettivo</span><span class="num">${fmt(effW(''))} kg</span><span class="xs">= peso corporeo ${fmt(S.settings.bw || 77.5)} − aiuto ${fmt(x.w || 0)}. Meno aiuto = più forte.</span></div>` : '';
     const refTxt = [ls ? 'Ultima ' + wtx(ex, ls.w) + ' × ' + ls.r : '', bs ? 'record ' + wtx(ex, bs.w) + ' × ' + bs.r : ''].filter(Boolean).join(' · ');
     const prev = i > 0 ? en.sets[i - 1] : null;
-    return `<div class="setcard" id="setcard"><div class="row" style="justify-content:space-between"><span style="font-weight:700">Serie ${i + 1}${slot.sets > 1 ? ' di ' + slot.sets : ''}</span>${badge}</div>
+    const lastTech = slot.tech && i === slot.sets - 1 ? `<button class="techstrip" data-act="techinfo" data-v="${slot.tech}">⚡ Ultima serie fino a cedimento, poi <b>subito ${TECH_SHORT[slot.tech].toLowerCase()}</b> · come si fa ›</button>` : '';
+    return `<div class="setcard" id="setcard">${lastTech}<div class="row" style="justify-content:space-between"><span style="font-weight:700">Serie ${i + 1}${slot.sets > 1 ? ' di ' + slot.sets : ''}</span>${badge}</div>
       ${big}${assist}
       <div class="stats3"><div><span class="num" style="color:var(--dayDeep)">RIR ${g.target ?? '–'}</span><span>target</span></div><div><span class="num">${esc(slot.range)}</span><span>range</span></div><div><span class="num">${slot.rest ? mmss(slot.rest) : 'super'}</span><span>recupero</span></div></div>
       ${g.why || refTxt ? `<div class="coach">${g.why ? esc(g.why) : ''}${refTxt ? `<div class="ref2">${esc(refTxt)}</div>` : ''}</div>` : ''}
@@ -2125,7 +2127,7 @@
       ${uni ? `<div class="dseg" role="group" aria-label="Lato">${[['L', 'Sinistro'], ['R', 'Destro'], ['B', 'Uguali']].map(([k, l]) => `<button data-act="side" data-v="${k}" aria-pressed="${side === k}">${l}</button>`).join('')}</div>` : ''}
       <div class="dsteps">${step('w', wv == null ? '–' : (asst && wv ? '−' + fmt(wv) : fmt(wv)), asst ? 'KG AIUTO' : 'KG', 'il carico')}${step('r', rv ?? '–', 'RIP', 'le ripetizioni')}</div>
       <div class="drir" role="group" aria-label="RIR"><span>RIR</span>${[0, 1, 2, 3].map(v => `<button class="${g.target === v ? 'target' : ''} ${rirSel === v ? 'sel' : ''}" data-act="rir" data-i="${i}" data-v="${v}" aria-pressed="${rirSel === v}">${v === 3 ? '3+' : v}</button>`).join('')}</div>
-      <div class="drow"><button class="dmini" data-act="list" aria-label="Esercizi">${ICON.list}</button><button class="ddone" data-act="done" data-i="${i}">Fatto${rirSel == null && g.target != null ? ' · RIR ' + g.target : ''} ✓</button><button class="dmini" data-act="dmore" aria-label="Recupero e nota">${ICON.more}</button></div></div>`;
+      <div class="drow"><button class="dmini" data-act="list" aria-label="Esercizi">${ICON.list}</button><button class="ddone ${slot.tech && i === slot.sets - 1 ? 'tech' : ''}" data-act="done" data-i="${i}">${slot.tech && i === slot.sets - 1 ? `Fatto → ${TECH_SHORT[slot.tech].toLowerCase()} ⚡` : `Fatto${rirSel == null && g.target != null ? ' · RIR ' + g.target : ''} ✓`}</button><button class="dmini" data-act="dmore" aria-label="Recupero e nota">${ICON.more}</button></div></div>`;
   }
   // spiegazione delle tecniche, dal PDF del programma (pagina "Workout Breakdown")
   const TECH_HOW = {
@@ -2133,6 +2135,33 @@
     myo: 'Dopo il cedimento nell\'ultima serie riposa 5 secondi e prova 2 ripetizioni. Ripeti il giro (5 secondi → 2 ripetizioni) finché non riesci più a farne 2 con il movimento completo. Di solito sono 1-3 giri.',
     hold: 'Dopo il cedimento nell\'ultima serie resta nella posizione più bassa, con i polpacci in allungamento sotto carico, per 30 secondi.',
   };
+  // 2.3.1: avviso della tecnica e spiegazione apribile in qualsiasi momento
+  const TECH_SHORT = { drop: 'Drop set', myo: 'Myo-reps', hold: 'Tenuta statica' };
+  const TECH_STEPS = {
+    drop: ['Fai l\'ultima serie fino a cedimento.', 'Senza pausa, togli circa il 25% del peso.', 'Vai di nuovo a cedimento.', 'Togli ancora circa il 25% e vai a cedimento una terza volta.', 'Solo ora parte il recupero.'],
+    myo: ['Fai l\'ultima serie fino a cedimento.', 'Resta in posizione e riposa solo 5 secondi.', 'Prova 2 ripetizioni con il movimento completo.', 'Se le hai fatte: altri 5 secondi e altre 2. Di solito 1-3 giri.', 'Quando non riesci più a completarne 2, hai finito: parte il recupero.'],
+    hold: ['Fai l\'ultima serie di polpacci fino a cedimento.', 'Senza mollare il peso, scendi con i talloni nella posizione più bassa.', 'Tieni lì, polpacci in allungamento sotto carico, per 30 secondi.', 'Solo ora parte il recupero.'],
+  };
+  const TECH_APP = {
+    drop: 'L\'app ti propone già i due pesi dei cali (arrotondati ai pesi dell\'attrezzo). Segni le ripetizioni di ogni calo; peso e ripetizioni li puoi cambiare.',
+    myo: 'L\'app fa partire da sola la pausa di 5 secondi con l\'anello e un bip. A ogni giro tocchi "2 ✓ · altro giro" oppure "1 · fine" / "0 · fine".',
+    hold: 'L\'app fa il conto alla rovescia di 30 secondi con un bip a 10 secondi e alla fine. Se cedi prima, tocca "Mollato adesso".',
+  };
+  function techBanner(slot, en) {
+    const t = slot.tech; const done = en.tech && en.tech.done; const doing = en.tech && !en.tech.done;
+    const left = slot.sets - (en.sets || []).filter(x => x.done).length;
+    const when = done ? 'fatta' : doing ? 'adesso' : left <= 1 ? 'dopo QUESTA serie, subito' : `dopo l'ultima serie (serie ${slot.sets})`;
+    return `<button class="techban ${left <= 1 && !done ? 'now' : ''} ${done ? 'done' : ''}" data-act="techinfo" data-v="${t}" aria-label="Come si fa: ${TECH_SHORT[t]}">
+      <span class="ti">⚡</span><span class="grow"><span class="tt">${TECH_SHORT[t].toUpperCase()} · ${esc(when)}</span><span class="ts">${done ? 'Tocca per rileggere come si fa' : 'Tocca per sapere come si fa'}</span></span><span class="tc">›</span></button>`;
+  }
+  function techSheet(type) {
+    sheet(`<h3>⚡ ${TECH_SHORT[type]}</h3>
+      <div class="small sub" style="margin:-6px 0 12px">Solo nell'ultima serie dell'esercizio, subito dopo il cedimento: <b style="color:var(--text)">niente recupero prima</b>.</div>
+      ${howBox(type)}
+      <ol class="techsteps">${TECH_STEPS[type].map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+      <div class="small sub" style="margin-top:10px;line-height:1.45">${esc(TECH_APP[type])}</div>
+      <button class="btn" style="margin-top:14px" data-x="ok">Ho capito</button>`, sc => sc.querySelector('[data-x="ok"]').addEventListener('click', closeSheet));
+  }
   function howBox(type) {
     return `<div class="howto"><div class="t">COME SI FA · DAL PROGRAMMA</div><div class="b">${esc(TECH_HOW[type])}</div></div>`;
   }
@@ -2491,6 +2520,7 @@
       case 'ready': { endRest(false); const c = $('#setcard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'smooth' }); break; }
       case 'dmore': dockMore(); break;
       case 'busy': busySheet(); break;
+      case 'techinfo': techSheet(v); break;
       case 'rest': { if (s.rest) { s.rest.endAt += (+v) * 1000; s.rest.total = Math.max(s.rest.total + (+v), 1); save(); onTick(); } break; }
       case 'editsess': openEdit(v); break;
       case 'editcancel': draft = null; view = 'tabs'; render(); break;

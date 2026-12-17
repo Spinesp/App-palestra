@@ -473,3 +473,18 @@ button.note{width:100%;text-align:left;color:inherit}
 .btab th:first-child{text-align:left;font-weight:700}
 .btab thead th{font-size:11px;font-weight:700;letter-spacing:.05em;color:var(--paperMuted)}
 .binp{width:76px;height:38px;border-radius:8px;border:1px solid #CFCCC5;background:#fff;color:var(--ink);text-align:right;padding:0 8px;font-size:16px;font-weight:700;font-family:inherit}
+
+/* 2.3.1 · avviso tecniche di intensità */
+.techban{display:flex;align-items:center;gap:12px;width:100%;margin-top:10px;text-align:left;border-radius:16px;padding:12px 14px;background:#24272A;border:1.5px solid var(--dayTint);color:var(--text);min-height:56px}
+.techban .ti{font-size:22px}
+.techban .grow{display:flex;flex-direction:column;gap:2px}
+.techban .tt{font-weight:800;font-size:15px;letter-spacing:.02em}
+.techban .ts{font-size:13px;color:var(--sub)}
+.techban .tc{font-size:26px;color:var(--dayTint);font-weight:700}
+.techban.now{background:var(--day);color:var(--dayOn);border-color:var(--day);animation:techpulse 1.6s ease-in-out 3}
+.techban.now .ts,.techban.now .tc{color:inherit;opacity:.85}
+.techban.done{opacity:.7;border-style:dashed}
+@keyframes techpulse{50%{transform:scale(1.02)}}
+.techstrip{display:block;width:100%;text-align:left;border-radius:12px;padding:9px 11px;background:var(--day);color:var(--dayOn);font-size:14px;line-height:1.35;min-height:44px}
+.ddone.tech{background:var(--day);color:var(--dayOn)}
+.techsteps{margin:12px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.4}
