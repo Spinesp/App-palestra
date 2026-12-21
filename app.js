@@ -1,10 +1,10 @@
-/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto; 2.2.2 scelta del giorno; 2.2.3 sedute col numero su 40; 2.2.4 niente camminata dopo l'ultima serie; 2.2.5 nome AS GYM e icona nuova; 2.3.0 Corpo: peso, foto e visite del nutrizionista) */
+/* App Palestra – moduli Palestra e Corsa (dalla 2.2; 2.2.1 inserimento corsa rivisto; 2.2.2 scelta del giorno; 2.2.3 sedute col numero su 40; 2.2.4 niente camminata dopo l'ultima serie; 2.2.5 nome AS GYM e icona nuova; 2.3.0 Corpo: peso, foto e visite del nutrizionista; 2.3.1 tecniche più evidenti; 2.3.2 media della settimana lun-dom) */
 (function () {
   'use strict';
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '2.3.1';
+  const VERSION = '2.3.2';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -1300,6 +1300,37 @@
   function sabatoCorrente() { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return ymd(d); }
   const serveFoto = () => !fotoList().some(p => p.d >= sabatoCorrente());
   const settBody = d => Math.floor(daysBetween(S.body.inizio, d) / 7) + 1;
+  // 2.3.2: settimana da lunedì a domenica, con le pesate di quei giorni (casa + nutrizionista) e la loro media
+  const lunediDi = d => { const x = dOf(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); };
+  function bodyWeek(mon) {
+    const sun = addDays(mon, 6);
+    const list = S.body.pesate.filter(p => p.d >= mon && p.d <= sun).map(p => ({ d: p.d, kg: p.kg, nota: p.nota, id: p.id, ts: p.ts || 0 }))
+      .concat(S.body.visite.filter(v => v.peso != null && v.data >= mon && v.data <= sun).map(v => ({ d: v.data, kg: v.peso, nutr: true, ts: 0 })))
+      .sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.ts - b.ts);
+    return { mon, sun, list, n: list.length, avg: list.length ? list.reduce((a, p) => a + p.kg, 0) / list.length : null };
+  }
+  const weekRange = w => GG_IT[dOf(w.mon).getDay()] + ' ' + dDM(w.mon) + ' – ' + GG_IT[dOf(w.sun).getDay()] + ' ' + dDM(w.sun);
+  const GG_IT = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
+  function renderWeekCard() {
+    const cur = lunediDi(ymd());
+    const mon = S.ui.bodyWeek && S.ui.bodyWeek <= cur ? S.ui.bodyWeek : addDays(cur, -7);   // di solito la settimana appena finita
+    const w = bodyWeek(mon), pw = bodyWeek(addDays(mon, -7));
+    const first = [...S.body.pesate.map(p => p.d), ...S.body.visite.map(v => v.data)].sort()[0];
+    const canBack = first && lunediDi(first) < mon, canFwd = mon < cur;
+    const diff = w.avg != null && pw.avg != null ? w.avg - pw.avg : null;
+    const nav = (dir, ok, lab) => `<button data-act="bweek" data-v="${dir}" aria-label="${lab}" ${ok ? '' : 'disabled'} style="width:44px;height:44px;border-radius:12px;background:var(--paperSub);color:var(--ink);font-size:22px;font-weight:800">${dir < 0 ? '‹' : '›'}</button>`;
+    return `<div class="rpaper" style="margin-top:14px"><div class="hero-band" style="background:${BODY_COL}"></div><div class="rpaper-in">
+      <div class="row" style="justify-content:space-between;gap:8px">${nav(-1, canBack, 'Settimana prima')}
+        <div style="text-align:center"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--paperMuted)">${mon === cur ? 'QUESTA SETTIMANA · IN CORSO' : mon === addDays(cur, -7) ? 'SETTIMANA SCORSA' : 'SETTIMANA'}</div><div style="font-size:16px;font-weight:800">${weekRange(w)}</div></div>
+        ${nav(1, canFwd, 'Settimana dopo')}</div>
+      ${w.n ? `<div class="hero-stats" style="grid-template-columns:repeat(2,minmax(0,1fr));border-top:0;padding-top:0">
+          <div><span class="num" style="font-size:44px;color:${BODY_COL}">${f1(w.avg, 2)}</span><span>kg · peso medio</span></div>
+          <div><span class="num" style="font-size:44px">${w.n}</span><span>pesat${w.n === 1 ? 'a' : 'e'}</span></div></div>
+        <div style="font-size:13px;font-weight:600;color:#3D4247">${diff != null ? `<b style="color:${diff <= 0 ? '#2F7D4F' : '#A0522D'}">${sg(diff, 2)} kg</b> rispetto alla settimana prima (media ${f1(pw.avg, 2)}, ${pw.n} pesat${pw.n === 1 ? 'a' : 'e'})` : 'Nessuna pesata nella settimana prima da confrontare'}</div>
+        <div>${w.list.map(p => `<div class="row" style="justify-content:space-between;min-height:40px;border-top:1px solid var(--paperLine);font-size:14px"><span class="grow">${esc(dayTxt(p.d))}${p.nutr ? ' · <span style="color:' + BODY_DEEP + ';font-weight:700">nutrizionista</span>' : ''}${p.nota ? ' · <span style="color:var(--paperMuted)">' + esc(p.nota) + '</span>' : ''}</span><span class="num" style="font-size:20px;font-weight:800">${f1(p.kg, 2)}</span></div>`).join('')}</div>`
+      : `<div style="font-size:14px;color:var(--paperMuted);padding:6px 0">Nessuna pesata in questa settimana.</div>`}
+      </div></div>`;
+  }
 
   // grafico: pesate grigie, visite a rombo, tendenza lampone, obiettivo tratteggiato se in scala (SVG largo quanto la scheda)
   function bodyChart(pts, H, label) {
@@ -1339,6 +1370,7 @@
         <div style="height:8px;border-radius:4px;background:var(--paperLine);margin-top:6px;overflow:hidden"><div style="width:${pc}%;height:100%;background:${BODY_COL}"></div></div>
         <div class="xs" style="color:var(--paperMuted);margin-top:6px">${st.prev ? 'Al ritmo di ora: ' + MESI[st.prev.getMonth()] + ' ' + st.prev.getFullYear() : 'Per la previsione serve una tendenza in calo'}${lv && grassoPct(lv) != null ? ' · grasso ' + f1(grassoPct(lv)) + '%' + (pv && grassoPct(pv) != null ? ' (era ' + f1(grassoPct(pv)) + '%)' : '') : ''}</div></div>
       <div style="border-top:1px solid var(--paperLine);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+        ${(() => { const lw = bodyWeek(addDays(lunediDi(ymd()), -7)); return lw.n ? `<button data-act="bodyweek" style="text-align:left;background:var(--paperSub);border-radius:12px;padding:10px 12px;font-size:14px;color:#3D4247;min-height:44px"><b>Settimana scorsa</b> (${weekRange(lw)}): ${lw.n} pesat${lw.n === 1 ? 'a' : 'e'}, media <b style="color:${BODY_DEEP}">${f1(lw.avg, 2)} kg</b> ›</button>` : ''; })()}
         <div style="font-size:14px;font-weight:600;color:#3D4247">${foto ? (sab ? 'È sabato: tocca alla foto della settimana.' : 'Manca la foto di questa settimana (sabato ' + dDM(sabatoCorrente()) + ').') : 'Foto della settimana fatta.'}${lp ? ' Ultima pesata: ' + esc(dayTxt(lp.d)) + ', ' + f1(lp.kg, 2) + ' kg.' : ''}</div>
         ${foto ? `<button class="hero-go" style="background:${BODY_COL};color:#fff" data-act="bodyfoto">Fai la foto della settimana</button>` : ''}
         <button class="hero-go" style="${foto ? `background:transparent;border:2px solid ${BODY_COL};color:${BODY_DEEP};height:52px;font-size:17px` : `background:${BODY_COL};color:#fff`}" data-act="bodypeso">Segna il peso</button>
@@ -1547,6 +1579,7 @@
           <div><span class="num">${st.prev ? MESI[st.prev.getMonth()].slice(0, 3) + ' ' + st.prev.getFullYear() : '–'}</span><span>obiettivo, al ritmo di ora</span></div></div>
       </div></div>`;
     }
+    if (st) h += renderWeekCard();   // 2.3.2
     // prima e dopo
     const all = bodyTrend(bodySerie(true));
     const kgAt = d => { const p = all.filter(x => x.d <= d).pop(); return p ? p.kg : null; };
@@ -2416,6 +2449,8 @@
       case 'bodyfoto': unlockAudio(); openFoto(); break;
       case 'bodyprog': S.ui.tab = 'progressi'; S.ui.progTab = 'corpo'; save(); render(); window.scrollTo({ top: 0 }); break;
       case 'bodyall': S.ui.bodyAll = true; render(); break;
+      case 'bweek': { const cur = lunediDi(ymd()); const m = S.ui.bodyWeek && S.ui.bodyWeek <= cur ? S.ui.bodyWeek : addDays(cur, -7); S.ui.bodyWeek = addDays(m, 7 * (+v)); save(); render(); break; }
+      case 'bodyweek': S.ui.bodyWeek = null; S.ui.tab = 'progressi'; S.ui.progTab = 'corpo'; save(); render(); window.scrollTo({ top: 0 }); break;
       case 'bodycsv': exportBodyCSV(); break;
       case 'bodyob': { const n = await promptNum('Obiettivo in kg', S.body.obiettivo); if (n && n > 30) { S.body.obiettivo = n; save(); render(); } break; }
       case 'bpday': bp.date = v; render(); break;
