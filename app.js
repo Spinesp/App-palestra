@@ -4,7 +4,7 @@
   const SEED = window.SEED || null;   // presente solo nell'anteprima privata; su GitHub i dati si caricano da file
   let P = null, CAT = null;
   const KEY = 'apppalestra.v1';
-  const VERSION = '2.3.2';
+  const VERSION = '2.3.3';
 
   // ---------- stato ----------
   const QUALITY_PLATES = [20, 15, 10, 5, 2.5];   // indicati da Andreas il 07/12 (forse anche più piccoli: da verificare)
@@ -1767,10 +1767,48 @@
     h += tab === 'ex' ? renderEsercizi() : renderPanoramica();
     return h + '</div>';
   }
+  // 2.3.3: allenamenti in palestra per settimana (lunedì-domenica), richiesta di Andreas 21/12
+  const sessDay = s => { const t = s.endedAt > 1e12 ? s.endedAt : s.startedAt > 1e12 ? s.startedAt : null; return t ? ymd(new Date(t)) : null; };
+  function gymWeek(mon) {
+    const sun = addDays(mon, 6);
+    const list = doneSessions().map(s => ({ s, d: sessDay(s) })).filter(x => x.d && x.d >= mon && x.d <= sun)
+      .sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.s.endedAt || 0) - (b.s.endedAt || 0));
+    return { mon, sun, list, n: list.length, days: new Set(list.map(x => x.d)).size };
+  }
+  function renderGymWeek() {
+    const cur = lunediDi(ymd());
+    const mon = S.ui.gymWeek && S.ui.gymWeek <= cur ? S.ui.gymWeek : cur;   // di solito la settimana in corso
+    const w = gymWeek(mon), pw = gymWeek(addDays(mon, -7));
+    const dated = doneSessions().map(sessDay).filter(Boolean).sort();
+    const canBack = dated.length && lunediDi(dated[0]) < mon, canFwd = mon < cur;
+    const nav = (dir, ok, lab) => `<button data-act="gweek" data-v="${dir}" aria-label="${lab}" ${ok ? '' : 'disabled'} style="width:44px;height:44px;border-radius:12px;background:var(--paperSub);color:var(--ink);font-size:22px;font-weight:800;${ok ? '' : 'opacity:.35'}">${dir < 0 ? '‹' : '›'}</button>`;
+    const perWeek = P.weeks[0] ? P.weeks[0].days.filter(d => !d.rest).length : 5;
+    const dsx = w.n - pw.n;
+    // i 7 giorni: pallino pieno nel colore del giorno fatto
+    const strip = [0, 1, 2, 3, 4, 5, 6].map(k => { const d = addDays(mon, k); const xs = w.list.filter(x => x.d === d); const today = d === ymd();
+      const c = xs.length ? dayOf(xs[0].s.week, xs[0].s.day).color : null;
+      return `<div class="gwd ${today ? 'today' : ''}"><span class="gd" style="${c ? 'background:' + c + ';border-color:' + c : ''}">${xs.length > 1 ? xs.length : ''}</span><span class="gn">${GG_IT[dOf(d).getDay()]}</span></div>`; }).join('');
+    const rows = w.list.map(({ s, d }) => { const day = dayOf(s.week, s.day); const dur = s.endedAt > 1e12 && s.startedAt > 1e12 ? Math.round((s.endedAt - s.startedAt) / 60000) : null;
+      return `<div class="row" style="gap:10px;min-height:46px;border-top:1px solid var(--paperLine);font-size:14px"><span style="width:10px;height:10px;border-radius:5px;background:${day.color};flex:none"></span>
+        <span class="grow"><b>${esc(dayTxt(d))} · ${esc(day.name)}</b><br><span style="color:var(--paperMuted);font-size:12px">sett. ${s.week} del programma${S.gyms.length > 1 ? ' · ' + esc((S.gyms.find(g => g.id === gymOf(s)) || {}).name || '') : ''}</span></span>
+        ${dur ? `<span class="num" style="font-size:18px;font-weight:800">${dur >= 60 ? Math.floor(dur / 60) + 'h ' + String(dur % 60).padStart(2, '0') : dur + ' min'}</span>` : ''}</div>`; }).join('');
+    return `<div class="rpaper" style="margin-top:14px"><div class="hero-band" style="background:var(--day,#4F7CAC)"></div><div class="rpaper-in">
+      <div class="row" style="justify-content:space-between;gap:8px">${nav(-1, canBack, 'Settimana prima')}
+        <div style="text-align:center"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--paperMuted)">${mon === cur ? 'QUESTA SETTIMANA · IN CORSO' : mon === addDays(cur, -7) ? 'SETTIMANA SCORSA' : 'SETTIMANA'}</div><div style="font-size:16px;font-weight:800">${weekRange(w)}</div></div>
+        ${nav(1, canFwd, 'Settimana dopo')}</div>
+      <div class="hero-stats" style="grid-template-columns:repeat(2,minmax(0,1fr));border-top:0;padding-top:0">
+        <div><span class="num" style="font-size:44px">${w.n}</span><span>allenament${w.n === 1 ? 'o' : 'i'} in palestra</span></div>
+        <div><span class="num" style="font-size:44px">${w.days}<small style="font-size:22px;color:var(--paperMuted)"> / 7</small></span><span>giorni in palestra</span></div></div>
+      <div class="gweek">${strip}</div>
+      <div style="font-size:13px;font-weight:600;color:#3D4247">${mon === cur ? `La settimana scorsa: <b>${pw.n}</b> · il programma ne prevede ${perWeek}` : pw.n || w.n ? `<b style="color:${dsx > 0 ? '#2F7D4F' : dsx < 0 ? '#A0522D' : '#3D4247'}">${dsx > 0 ? '+' + dsx : dsx < 0 ? '−' + Math.abs(dsx) : 'Come'}</b> ${dsx ? 'rispetto alla settimana prima' : 'la settimana prima'} (${pw.n}) · il programma ne prevede ${perWeek}` : `Il programma ne prevede ${perWeek} a settimana`}</div>
+      ${w.n ? `<div>${rows}</div>` : `<div style="font-size:14px;color:var(--paperMuted);padding:6px 0">Nessun allenamento in palestra in questa settimana.</div>`}
+      </div></div>`;
+  }
   function renderPanoramica() {
     const st = progressStats();
     const maxV = Math.max(1, ...Object.values(st.vol));
-    let h = `<div class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:12px">
+    let h = renderGymWeek();
+    h += `<div class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:12px">
       <div><div class="label" style="letter-spacing:.5px">${esc(P.name)} · sett. ${st.cur} di ${P.weeks.length}</div><div class="small" style="color:var(--soft);margin-top:2px">Forza media dall'inizio del programma</div></div>
       <div class="row" style="align-items:baseline;gap:10px"><span class="cond" style="font-size:64px;color:${st.change == null || st.change >= 0 ? 'var(--green)' : '#FF8A8A'}">${st.change == null ? '–' : (st.change >= 0 ? '+' : '−') + Math.abs(Math.round(st.change * 100)) + '%'}</span>
         <span class="xs sub" style="line-height:1.4">${st.nChange ? 'su ' + st.nChange + ' esercizi<br>prima volta → ultima volta' : 'servono almeno due allenamenti'}</span></div>
@@ -2449,6 +2487,7 @@
       case 'bodyfoto': unlockAudio(); openFoto(); break;
       case 'bodyprog': S.ui.tab = 'progressi'; S.ui.progTab = 'corpo'; save(); render(); window.scrollTo({ top: 0 }); break;
       case 'bodyall': S.ui.bodyAll = true; render(); break;
+      case 'gweek': { const cur = lunediDi(ymd()); const m = S.ui.gymWeek && S.ui.gymWeek <= cur ? S.ui.gymWeek : cur; S.ui.gymWeek = addDays(m, 7 * (+v)); save(); render(); break; }
       case 'bweek': { const cur = lunediDi(ymd()); const m = S.ui.bodyWeek && S.ui.bodyWeek <= cur ? S.ui.bodyWeek : addDays(cur, -7); S.ui.bodyWeek = addDays(m, 7 * (+v)); save(); render(); break; }
       case 'bodyweek': S.ui.bodyWeek = null; S.ui.tab = 'progressi'; S.ui.progTab = 'corpo'; save(); render(); window.scrollTo({ top: 0 }); break;
       case 'bodycsv': exportBodyCSV(); break;
